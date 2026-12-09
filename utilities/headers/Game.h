@@ -31,6 +31,7 @@ class Game {
   bool AddAbilityToPlayer();
   bool PlayerUseAbility(int slot_index);
   bool CheckPlayerUpgrades();
+  void ProcessStartTurn();
 
  private:
   static constexpr int kEnergyRegenPerTurn = 5;

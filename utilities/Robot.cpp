@@ -8,6 +8,10 @@
 #include "../abilities/Healing.h"
 #include "../abilities/RangeAttack.h"
 #include "../abilities/Teleportation.h"
+#include "../statuses/BurningStatus.h"
+#include "../statuses/OverloadStatus.h"
+#include "../statuses/ShieldStatus.h"
+#include "../statuses/SlowStatus.h"
 
 Robot::Robot(int max_health, int max_energy, int attack, int speed, Team team,
              int x, int y)
@@ -159,6 +163,11 @@ bool Robot::AddAbility(int spell_id) {
 }
 
 bool Robot::UseAbility(int slot_index, Map& map) {
+  if (!CanUseAbility()) {
+    std::cout << "Вы перегружены и не можете использовать способности!\n";
+    RemoveStatus("Overload");  // Снимаем перегрузку при попытке
+    return false;
+  }
   Ability* ability = inventory_.GetAbility(slot_index);
 
   if (ability == nullptr) {
@@ -225,5 +234,63 @@ void Robot::ProcessUpgrade() {
     pending_upgrades_--;
   } else {
     std::cout << "Wrong choice!\n";
+  }
+}
+
+void Robot::AddStatus(std::unique_ptr<Status> new_status) {
+  for (auto& status : statuses_) {
+    if (status->GetName() == new_status->GetName()) {
+      if (auto* slow = dynamic_cast<SlowStatus*>(status.get())) {
+        slow->AddSlow();
+      } else if (auto* burn = dynamic_cast<BurningStatus*>(status.get())) {
+        burn->AddDuration(2);
+      } else if (auto* shield = dynamic_cast<ShieldStatus*>(status.get())) {
+        shield->AddShield(10);
+      }
+      return;
+    }
+  }
+  statuses_.push_back(std::move(new_status));
+}
+
+void Robot::ProcessStatusesStart() {
+  for (auto& status : statuses_) {
+    status->OnTurnStart(*this);
+  }
+}
+
+void Robot::ProcessStatusesEnd() {
+  for (auto& status : statuses_) {
+    status->OnTurnEnd(*this);
+  }
+  // Удаляем просроченные статусы
+  std::erase_if(statuses_, [](const auto& s) { return s->IsExpired(); });
+}
+
+bool Robot::CanMove() const {
+  for (const auto& s : statuses_) {
+    if (!s->CanMove()) return false;
+  }
+  return true;
+}
+
+bool Robot::CanUseAbility() const {
+  for (const auto& s : statuses_) {
+    if (!s->CanUseAbility()) return false;
+  }
+  return true;
+}
+
+void Robot::RemoveStatus(const std::string& name) {
+  std::erase_if(statuses_,
+                [&name](const auto& s) { return s->GetName() == name; });
+}
+
+void Robot::ApplyDamage(int damage) {
+  for (auto& s : statuses_) {
+    damage = s->ModifyDamage(damage);
+  }
+  if (damage > 0) {
+    health_ = std::max(health_ - damage, 0);
   }
 }

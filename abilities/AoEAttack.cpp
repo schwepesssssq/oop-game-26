@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 
+#include "../statuses/OverloadStatus.h"
+
 AoEAttack::AoEAttack(int radius, int damage)
     : radius_(radius), damage_(damage) {}
 
@@ -17,6 +19,7 @@ bool AoEAttack::UseAbility(Robot& user, Map& map) {
   }
   user.ConsumeEnergy(energy_cost_);
 
+  user.AddStatus(std::make_unique<OverloadStatus>());
   return true;
 }
 

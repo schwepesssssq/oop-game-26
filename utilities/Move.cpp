@@ -9,6 +9,11 @@
 bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
   constexpr int kMoveEnergyCost = 6;
 
+  if (!robot.CanMove()) {
+    std::cout << "Вы замедлены и пропускаете ход!\n";
+    return false;
+  }
+
   if (robot.GetEnergy() < kMoveEnergyCost) {
     return false;
   }
@@ -67,6 +72,15 @@ bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
   robot.UseMovePoints(cost);
   robot.ConsumeEnergy(kMoveEnergyCost);
   robot.SetPosition(robot_x, robot_y);
+
+  if (next_cell->HasTraps()) {
+    auto trap = next_cell->PopRandomTrapStatus();
+    if (trap) {
+      std::cout << "Робот наступил на клетку и получил статус: "
+                << trap->GetName() << "\n";
+      robot.AddStatus(std::move(trap));
+    }
+  }
 
   return true;
 }

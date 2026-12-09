@@ -1,0 +1,21 @@
+#ifndef SLOWSTATUS_H
+#define SLOWSTATUS_H
+
+#include "Status.h"
+
+class SlowStatus : public Status {
+  int turns_left_;
+
+ public:
+  explicit SlowStatus(int turns = 1) : turns_left_(turns) {}
+
+  void OnTurnStart(Robot& target) override;
+  void OnTurnEnd(Robot& target) override;
+  bool CanMove() const override { return false; }
+  bool IsExpired() const override { return turns_left_ <= 0; }
+  std::string GetName() const override { return "Slow"; }
+
+  void AddSlow(int turns = 1) { turns_left_ += turns; }
+};
+
+#endif

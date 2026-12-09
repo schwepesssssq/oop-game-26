@@ -1,6 +1,7 @@
 #ifndef ROBOT_H
 #define ROBOT_H
 #include "../../Inventory.h"
+#include "../../statuses/Status.h"
 
 enum class Team {
   kPlayer,
@@ -52,8 +53,18 @@ class Robot {
   bool HasPendingUpgrade() const { return pending_upgrades_ > 0; }
   void ProcessUpgrade();
 
+  void AddStatus(std::unique_ptr<Status> status);
+  void ProcessStatusesStart();
+  void ProcessStatusesEnd();
+
+  bool CanMove() const;
+  bool CanUseAbility() const;
+  void RemoveStatus(const std::string& name);
+  void ApplyDamage(int damage);
+
  private:
   void CheckRankUp();
+  std::vector<std::unique_ptr<Status>> statuses_;
 
   int max_health_;
   int health_;

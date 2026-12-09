@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <iostream>
 
+#include "../statuses/BurningStatus.h"
+
 RangeAttack::RangeAttack(int range, int damage)
     : range_(range), damage_(damage) {}
 
@@ -24,6 +26,7 @@ bool RangeAttack::UseAbility(Robot& user, Map& map) {
         if ((std::abs(user.GetPosX() - x) <= range_) &&
             (std::abs(user.GetPosY() - y) <= range_)) {
           robot->TakeDamage(damage_);
+          robot->AddStatus(std::make_unique<BurningStatus>(2, 5));
           user.ConsumeEnergy(energy_cost_);
           return true;
         }
@@ -31,7 +34,7 @@ bool RangeAttack::UseAbility(Robot& user, Map& map) {
     }
   }
 
-  return false;
+    return false;
 }
 
 void RangeAttack::UpgradeAbility() { damage_ += damage_increase_bonus_; }

@@ -61,9 +61,15 @@ bool Game::AddFactory(int x, int y, int spawn_interval) {
 }
 
 bool Game::PlayerMove(Direction direction) {
+  ProcessStartTurn();
   if (state_ != GameState::kInProgress || !player_ || player_->GetHealth() <= 0)
     return false;
 
+  if (!player_->CanMove()) {
+    std::cout << "Вы замедлены и пропускаете ход!\n";
+    EndMove();
+    return false;
+  }
   bool made_any_move = false;
 
   while (player_->GetMovePoints() > 0) {
@@ -100,6 +106,7 @@ void Game::EndMove() {
   CleanupDeadRobots();
 
   if (player_ && player_->GetHealth() > 0) {
+    player_->ProcessStatusesEnd();
     player_->RestoreEnergy(kEnergyRegenPerTurn);
     player_->ResetMovePoints();
   }
@@ -108,6 +115,7 @@ void Game::EndMove() {
     if (enemy == player_) {
       continue;
     }
+    enemy->ProcessStatusesEnd();
     enemy->RestoreEnergy(kEnergyRegenPerTurn);
     enemy->ResetMovePoints();
   }
@@ -201,6 +209,12 @@ bool Game::CheckPlayerUpgrades() {
     return true;
   }
   return false;
+}
+
+void Game::ProcessStartTurn() {
+  if (player_ && player_->GetHealth() > 0) {
+    player_->ProcessStatusesStart();
+  }
 }
 
 const Map& Game::GetMap() const { return map_; }

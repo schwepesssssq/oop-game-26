@@ -1,0 +1,21 @@
+#ifndef SHIELDSTATUS_H
+#define SHIELDSTATUS_H
+
+#include "Status.h"
+
+class ShieldStatus : public Status {
+  int shield_amount_;
+
+ public:
+  explicit ShieldStatus(int amount) : shield_amount_(amount) {}
+
+  void OnTurnStart(Robot& target) override;
+  void OnTurnEnd(Robot& target) override;
+  int ModifyDamage(int incoming_damage) override;
+  bool IsExpired() const override { return shield_amount_ <= 0; }
+  std::string GetName() const override { return "Shield"; }
+
+  void AddShield(int amount) { shield_amount_ += amount; }
+};
+
+#endif

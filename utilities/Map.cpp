@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <random>
 
+#include "../statuses/BurningStatus.h"
+#include "../statuses/OverloadStatus.h"
+#include "../statuses/ShieldStatus.h"
+#include "../statuses/SlowStatus.h"
+#include "../statuses/Status.h"
 #include "Robot.h"
 #include "RobotFactory.h"
 
@@ -94,12 +99,36 @@ void Map::InitMap() {
       }
 
       int random_number = dist(gen);
+      CellType type;
+      int cost = 1;
+
       if (random_number > kWallSpawnThreshold) {
-        grid_[y].emplace_back(CellType::kWall, 1);
+        type = CellType::kWall;
       } else if (random_number > kAlternativeFreeThreshold) {
-        grid_[y].emplace_back(CellType::kFree, 2);
+        type = CellType::kFree;
+        cost = 2;
       } else {
-        grid_[y].emplace_back(CellType::kFree, 1);
+        type = CellType::kFree;
+        cost = 1;
+      }
+
+      grid_[y].emplace_back(type, cost);
+
+      if (type == CellType::kFree) {
+        int trap_roll = dist(gen);
+        if (trap_roll > 95) {  // 5% шанс на 2 статуса
+          grid_[y].back().AddTrapStatus(std::make_unique<SlowStatus>(1));
+          grid_[y].back().AddTrapStatus(std::make_unique<BurningStatus>(3, 5));
+        } else if (trap_roll > 80) {  // 15% шанс на 1 статус
+          int type_roll = dist(gen) % 3;
+          if (type_roll == 0)
+            grid_[y].back().AddTrapStatus(std::make_unique<SlowStatus>(1));
+          else if (type_roll == 1)
+            grid_[y].back().AddTrapStatus(
+                std::make_unique<BurningStatus>(2, 5));
+          else if (type_roll == 2)
+            grid_[y].back().AddTrapStatus(std::make_unique<ShieldStatus>(10));
+        }
       }
     }
   }
