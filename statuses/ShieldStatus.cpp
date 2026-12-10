@@ -13,3 +13,7 @@ int ShieldStatus::ModifyDamage(int incoming_damage) {
     return remaining;
   }
 }
+
+void ShieldStatus::Serialize(std::ostream& out) const {
+  out << GetName() << ' ' << shield_amount_ << '\n';
+}

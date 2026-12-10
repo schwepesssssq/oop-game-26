@@ -2,6 +2,7 @@
 #define ROBOT_H
 #include "../../Inventory.h"
 #include "../../statuses/Status.h"
+#include "UpgradeChoice.h"
 
 enum class Team {
   kPlayer,
@@ -29,6 +30,7 @@ class Robot {
   int GetPosX() const;
   int GetPosY() const;
   int GetVisionRadius() const;
+  int GetPendingUpgrades() const;
   Inventory& GetInventory() { return inventory_; }
 
   bool TakeDamage(int damage_points);
@@ -39,19 +41,19 @@ class Robot {
   void SetPosition(int x, int y);
   void SetVisionRadius(int radius);
   bool AddAbility(int spell_id);
-  bool UseAbility(int slot_index, Map& map);
+  bool UseAbility(int slot_index, Map& map, const AbilityTarget& target);
 
   bool IsEnemyWith(const Robot& other) const;
 
   bool Interact(Robot& target);
-
+  void PrepareForNextLevel();
   int GetMovePoints() const;
   void ResetMovePoints();
   bool UseMovePoints(int amount);
   const Inventory& GetInventory() const { return inventory_; }
-  void UpgradeAbility(int slot_index);
+  bool UpgradeAbility(int slot_index);
   bool HasPendingUpgrade() const { return pending_upgrades_ > 0; }
-  void ProcessUpgrade();
+  bool ProcessUpgrade(UpgradeChoice choice, int selection);
 
   void AddStatus(std::unique_ptr<Status> status);
   void ProcessStatusesStart();

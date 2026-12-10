@@ -11,12 +11,16 @@ class Teleportation : public Ability {
   int energy_cost_decrease_ = 5;
 
  public:
-  explicit Teleportation(int radius = 5);
-  bool UseAbility(Robot& user, Map& map) override;
+  explicit Teleportation(int radius = 5, int energy_points = 20);
+
+  bool UseAbility(Robot& user, Map& map, const AbilityTarget& target) override;
+
   void UpgradeAbility() override;
 
   int GetId() const override { return 3; }
   std::string GetName() const override { return "Teleportation"; }
+
+  void Serialize(std::ostream& out) const override;
 };
 
 #endif

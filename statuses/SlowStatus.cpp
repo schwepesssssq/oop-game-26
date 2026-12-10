@@ -9,3 +9,7 @@ void SlowStatus::OnTurnEnd(Robot& target) {
     --turns_left_;
   }
 }
+
+void SlowStatus::Serialize(std::ostream& out) const {
+  out << GetName() << ' ' << turns_left_ << '\n';
+}

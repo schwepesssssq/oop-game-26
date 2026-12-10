@@ -10,6 +10,7 @@ class OverloadStatus : public Status {
   bool CanUseAbility() const override { return false; }
   bool IsExpired() const override { return false; }
   std::string GetName() const override { return "Overload"; }
+  void Serialize(std::ostream& out) const override;
 };
 
 #endif

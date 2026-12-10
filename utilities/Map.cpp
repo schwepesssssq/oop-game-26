@@ -3,11 +3,6 @@
 #include <algorithm>
 #include <random>
 
-#include "../statuses/BurningStatus.h"
-#include "../statuses/OverloadStatus.h"
-#include "../statuses/ShieldStatus.h"
-#include "../statuses/SlowStatus.h"
-#include "../statuses/Status.h"
 #include "Robot.h"
 #include "RobotFactory.h"
 
@@ -17,14 +12,7 @@ Map::Map(int width, int height)
   InitMap();
 }
 
-Map::~Map() {
-  for (Robot* robot : robots_) {
-    delete robot;
-  }
-  for (RobotFactory* factory : factories_) {
-    delete factory;
-  }
-}
+Map::~Map() = default;
 
 int Map::GetWidth() const { return width_; }
 int Map::GetHeight() const { return height_; }
@@ -44,10 +32,17 @@ const Cell* Map::GetCell(int x, int y) const {
 }
 
 bool Map::IsCellWalkable(int x, int y) const {
-  if (!IsValidPosition(x, y)) return false;
+  if (!IsValidPosition(x, y)) {
+    return false;
+  }
+
   const Cell& cell = grid_[y][x];
 
-  for (auto robot : robots_) {
+  for (const auto& robot : robots_) {
+    if (robot->GetHealth() <= 0) {
+      continue;
+    }
+
     if (x == robot->GetPosX() && y == robot->GetPosY()) {
       return false;
     }
@@ -57,79 +52,78 @@ bool Map::IsCellWalkable(int x, int y) const {
          cell.GetCellType() != CellType::kFactory;
 }
 
-const std::vector<Robot*>& Map::GetRobots() const { return robots_; }
+std::vector<Robot*> Map::GetRobots() const {
+  std::vector<Robot*> result;
 
-void Map::AddRobot(Robot* robot) { robots_.push_back(robot); }
+  result.reserve(robots_.size());
 
-void Map::DeleteRobot(Robot* robot) { std::erase(robots_, robot); }
+  for (const auto& robot : robots_) {
+    result.push_back(robot.get());
+  }
 
-const std::vector<RobotFactory*>& Map::GetFactories() const {
-  return factories_;
+  return result;
 }
 
-void Map::AddFactory(RobotFactory* factory) { factories_.push_back(factory); }
+void Map::AddRobot(std::unique_ptr<Robot> robot) {
+  if (!robot) {
+    return;
+  }
+
+  robots_.push_back(std::move(robot));
+}
+
+void Map::DeleteRobot(Robot* robot) {
+  std::erase_if(robots_,
+                [robot](const auto& item) { return item.get() == robot; });
+}
+
+std::unique_ptr<Robot> Map::ExtractRobot(Robot* robot) {
+  for (auto it = robots_.begin(); it != robots_.end(); ++it) {
+    if (it->get() == robot) {
+      auto extracted_robot = std::move(*it);
+
+      robots_.erase(it);
+
+      return extracted_robot;
+    }
+  }
+
+  return nullptr;
+}
+
+std::vector<RobotFactory*> Map::GetFactories() const {
+  std::vector<RobotFactory*> result;
+
+  result.reserve(factories_.size());
+
+  for (const auto& factory : factories_) {
+    result.push_back(factory.get());
+  }
+
+  return result;
+}
+
+void Map::AddFactory(std::unique_ptr<RobotFactory> factory) {
+  if (!factory) {
+    return;
+  }
+
+  factories_.push_back(std::move(factory));
+}
 
 void Map::DeleteFactory(RobotFactory* factory) {
-  std::erase(factories_, factory);
+  std::erase_if(factories_,
+                [factory](const auto& item) { return item.get() == factory; });
 }
 
 void Map::InitMap() {
-  constexpr int kWallSpawnThreshold = 85;
-  constexpr int kAlternativeFreeThreshold = 65;
-
-  constexpr int kSpawnZoneMaxSize = 2;
-  constexpr int kFactoryZoneMin = 8;
-  constexpr int kFactoryZoneMax = 10;
-
-  std::random_device rd;
-  std::mt19937 gen(rd());
-  std::uniform_int_distribution<int> dist(1, 100);
-
   grid_.resize(height_);
+
   for (int y = 0; y < height_; ++y) {
     grid_[y].reserve(width_);
+
     for (int x = 0; x < width_; ++x) {
-      bool is_spawn_zone = (x < kSpawnZoneMaxSize && y < kSpawnZoneMaxSize);
-      bool is_factory_zone = (x >= kFactoryZoneMin && y >= kFactoryZoneMin &&
-                              x < kFactoryZoneMax && y < kFactoryZoneMax);
-
-      if (is_spawn_zone || is_factory_zone) {
-        grid_[y].emplace_back(CellType::kFree, 1);
-        continue;
-      }
-
-      int random_number = dist(gen);
-      CellType type;
-      int cost = 1;
-
-      if (random_number > kWallSpawnThreshold) {
-        type = CellType::kWall;
-      } else if (random_number > kAlternativeFreeThreshold) {
-        type = CellType::kFree;
-        cost = 2;
-      } else {
-        type = CellType::kFree;
-        cost = 1;
-      }
-
-      grid_[y].emplace_back(type, cost);
-
-      if (type == CellType::kFree) {
-        int trap_roll = dist(gen);
-        if (trap_roll > 95) {  // 5% шанс на 2 статуса
-          grid_[y].back().AddTrapStatus(std::make_unique<SlowStatus>(1));
-          grid_[y].back().AddTrapStatus(std::make_unique<BurningStatus>(3, 5));
-        } else if (trap_roll > 80) {  // 15% шанс на 1 статус
-          int type_roll = dist(gen) % 3;
-          if (type_roll == 0)
-            grid_[y].back().AddTrapStatus(std::make_unique<SlowStatus>(1));
-          else if (type_roll == 1)
-            grid_[y].back().AddTrapStatus(
-                std::make_unique<BurningStatus>(2, 5));
-          else if (type_roll == 2)
-            grid_[y].back().AddTrapStatus(std::make_unique<ShieldStatus>(10));
-        }
-      }
+      grid_[y].emplace_back(CellType::kFree, 1);
     }
   }
 }

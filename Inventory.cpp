@@ -1,8 +1,12 @@
 #include "Inventory.h"
 
 bool Inventory::AddAbility(std::unique_ptr<Ability> ability) {
-  if (inventory_.size() >= max_size_) return false;
+  if (!ability || inventory_.size() >= max_size_) {
+    return false;
+  }
+
   inventory_.push_back(std::move(ability));
+
   return true;
 }
 

@@ -8,7 +8,7 @@ class ShieldStatus : public Status {
 
  public:
   explicit ShieldStatus(int amount) : shield_amount_(amount) {}
-
+  void Serialize(std::ostream& out) const override;
   void OnTurnStart(Robot& target) override;
   void OnTurnEnd(Robot& target) override;
   int ModifyDamage(int incoming_damage) override;

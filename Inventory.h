@@ -1,5 +1,7 @@
 #ifndef INVENTORY_H
 #define INVENTORY_H
+#include <cstddef>
+#include <memory>
 #include <vector>
 
 #include "abilities/Ability.h"
@@ -7,7 +9,7 @@
 class Inventory {
  private:
   std::vector<std::unique_ptr<Ability>> inventory_;
-  int max_size_ = 4;
+  std::size_t max_size_ = 4;
 
  public:
   Inventory() = default;

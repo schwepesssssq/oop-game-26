@@ -13,11 +13,12 @@ class RangeAttack : public Ability {
 
  public:
   explicit RangeAttack(int range = 3, int damage = 20);
-  bool UseAbility(Robot& user, Map& map) override;
+  bool UseAbility(Robot& user, Map& map, const AbilityTarget& target) override;
   void UpgradeAbility() override;
 
   int GetId() const override { return 1; }
   std::string GetName() const override { return "RangeAttack"; }
+  void Serialize(std::ostream& out) const override;
 };
 
 #endif

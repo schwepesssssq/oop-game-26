@@ -1,14 +1,14 @@
 #ifndef STATUS_H
 #define STATUS_H
 
+#include <ostream>
 #include <string>
-
 class Robot;
 
 class Status {
  public:
   virtual ~Status() = default;
-
+  virtual void Serialize(std::ostream& out) const = 0;
   virtual void OnTurnStart(Robot& target) = 0;
   virtual void OnTurnEnd(Robot& target) = 0;
 

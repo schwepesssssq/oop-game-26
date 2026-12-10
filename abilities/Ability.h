@@ -1,25 +1,32 @@
 #ifndef ABILITY_H
 #define ABILITY_H
-#include <iostream>
+
+#include <ostream>
+#include <string>
 
 class Map;
 class Robot;
 
-enum class Abilities {
-  kAoEAttack,     // 0
-  kRangeAttack,   // 1
-  kHealing,       // 2
-  kTeleportation  // 3
+struct AbilityTarget {
+  int x = -1;
+  int y = -1;
 };
+
+enum class Abilities { kAoEAttack, kRangeAttack, kHealing, kTeleportation };
 
 class Ability {
  public:
   virtual ~Ability() = default;
-  virtual bool UseAbility(Robot& user, Map& map) = 0;
+
+  virtual bool UseAbility(Robot& user, Map& map,
+                          const AbilityTarget& target = {}) = 0;
+
   virtual void UpgradeAbility() = 0;
 
   virtual int GetId() const = 0;
   virtual std::string GetName() const = 0;
+
+  virtual void Serialize(std::ostream& out) const = 0;
 };
 
 #endif

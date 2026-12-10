@@ -1,7 +1,6 @@
 #include "Robot.h"
 
 #include <algorithm>
-#include <iostream>
 #include <vector>
 
 #include "../abilities/AoEAttack.h"
@@ -124,6 +123,7 @@ void Robot::CheckRankUp() {
 }
 
 int Robot::GetMovePoints() const { return move_points_; }
+int Robot::GetPendingUpgrades() const { return pending_upgrades_; }
 
 void Robot::ResetMovePoints() { move_points_ = speed_; }
 
@@ -136,7 +136,6 @@ bool Robot::UseMovePoints(int points) {
 bool Robot::AddAbility(int spell_id) {
   for (int i = 0; i < inventory_.GetInventorySize(); ++i) {
     if (inventory_.GetAbility(i)->GetId() == spell_id) {
-      std::cout << "Уже есть!\n";
       return false;
     }
   }
@@ -162,79 +161,67 @@ bool Robot::AddAbility(int spell_id) {
   return inventory_.AddAbility(std::move(ability));
 }
 
-bool Robot::UseAbility(int slot_index, Map& map) {
+bool Robot::UseAbility(int slot_index, Map& map, const AbilityTarget& target) {
   if (!CanUseAbility()) {
-    std::cout << "Вы перегружены и не можете использовать способности!\n";
-    RemoveStatus("Overload");  // Снимаем перегрузку при попытке
+    RemoveStatus("Overload");
     return false;
   }
+
   Ability* ability = inventory_.GetAbility(slot_index);
 
   if (ability == nullptr) {
-    std::cout << "No ability here!" << std::endl;
     return false;
   }
 
-  return ability->UseAbility(*this, map);
+  return ability->UseAbility(*this, map, target);
 }
 
-void Robot::UpgradeAbility(int slot_index) {
+bool Robot::UpgradeAbility(int slot_index) {
   Ability* ability = inventory_.GetAbility(slot_index);
-  if (ability) {
-    ability->UpgradeAbility();
-    std::cout << "Способность улучшена!\n";
+
+  if (ability == nullptr) {
+    return false;
   }
+
+  ability->UpgradeAbility();
+  return true;
 }
 
-void Robot::ProcessUpgrade() {
-  if (pending_upgrades_ <= 0) return;
+bool Robot::ProcessUpgrade(UpgradeChoice choice, int selection) {
+  if (pending_upgrades_ <= 0) {
+    return false;
+  }
 
-  std::cout << "\n=== ПОВЫШЕНИЕ РАНГА ===\n";
-  std::cout << "1. Изучить новую способность\n";
-  std::cout << "2. Улучшить существующую способность\n";
-  std::cout << "Выбор: ";
-
-  int choice;
-  std::cin >> choice;
-
-  if (choice == 1) {
+  if (choice == UpgradeChoice::kLearnAbility) {
     if (inventory_.GetInventorySize() >= inventory_.GetInventoryLimit()) {
-      std::cout << "All abilities are already learned.\n";
-    } else {
-      int spell_id;
-      std::cout << "0 - AoE, 1 - Range, 2 - Heal, 3 - Teleport: ";
-      std::cin >> spell_id;
-
-      if (AddAbility(spell_id)) {
-        pending_upgrades_--;
-        return;
-      } else {
-        std::cout << "Couldn't execute.\n";
-        return;
-      }
+      return false;
     }
-  }
 
-  if (inventory_.GetInventorySize() == 0) {
-    std::cout << "Nothing to upgrade\n";
-    return;
-  }
+    if (!AddAbility(selection)) {
+      return false;
+    }
 
-  std::cout << "Choose what to upgrade:\n";
-  for (int i = 0; i < inventory_.GetInventorySize(); ++i) {
-    std::cout << i + 1 << ". " << inventory_.GetAbility(i)->GetName() << "\n";
-  }
-
-  int slot;
-  std::cin >> slot;
-  slot--;
-
-  if (slot >= 0 && slot < inventory_.GetInventorySize()) {
-    inventory_.GetAbility(slot)->UpgradeAbility();
     pending_upgrades_--;
-  } else {
-    std::cout << "Wrong choice!\n";
+    return true;
   }
+
+  if (choice == UpgradeChoice::kUpgradeAbility) {
+    if (selection < 0 || selection >= inventory_.GetInventorySize()) {
+      return false;
+    }
+
+    Ability* ability = inventory_.GetAbility(selection);
+
+    if (ability == nullptr) {
+      return false;
+    }
+
+    ability->UpgradeAbility();
+    pending_upgrades_--;
+    return true;
+  }
+
+  return false;
 }
 
 void Robot::AddStatus(std::unique_ptr<Status> new_status) {
@@ -293,4 +280,12 @@ void Robot::ApplyDamage(int damage) {
   if (damage > 0) {
     health_ = std::max(health_ - damage, 0);
   }
+}
+
+void Robot::PrepareForNextLevel() {
+  energy_ = max_energy_;
+
+  statuses_.clear();
+
+  ResetMovePoints();
 }

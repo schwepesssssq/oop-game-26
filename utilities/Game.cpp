@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <iostream>
-// #include <cmath>
 
 #include "Cell.h"
 #include "Move.h"
@@ -17,24 +15,36 @@ Game::Game(int map_width, int map_height)
       moves_count_(1) {}
 
 bool Game::AddPlayerRobot(int x, int y) {
-  if (!map_.IsCellWalkable(x, y)) return false;
+  if (player_ != nullptr || !map_.IsCellWalkable(x, y)) {
+    return false;
+  }
 
-  player_ = new Robot(100, 100, 15, 2, Team::kPlayer, x, y);
+  auto player = std::make_unique<Robot>(100, 100, 15, 2, Team::kPlayer, x, y);
+
+  Robot* player_ptr = player.get();
+
+  map_.AddRobot(std::move(player));
+
+  player_ = player_ptr;
+
   map_.UpdateVisibility(x, y, player_->GetVisionRadius());
-  map_.AddRobot(player_);
 
   return true;
 }
 
 bool Game::AddEnemyRobot(int x, int y) {
-  if (!map_.IsCellWalkable(x, y)) return false;
+  if (!map_.IsCellWalkable(x, y)) {
+    return false;
+  }
 
-  Robot* enemy = new Robot(100, 100, 15, 2, Team::kEnemy, x, y);
+  auto enemy = std::make_unique<Robot>(100, 100, 15, 2, Team::kEnemy, x, y);
 
   int random_spell = 2 + (std::rand() % 2);
+
   enemy->AddAbility(random_spell);
 
-  map_.AddRobot(enemy);
+  map_.AddRobot(std::move(enemy));
+
   return true;
 }
 
@@ -47,18 +57,20 @@ bool Game::AddFactory(int x, int y, int spawn_interval) {
     }
   }
 
+  auto factory = std::make_unique<RobotFactory>(x, y, spawn_interval);
+
+  map_.AddFactory(std::move(factory));
+
   for (int dy = 0; dy < 2; ++dy) {
     for (int dx = 0; dx < 2; ++dx) {
-      Cell* cell = map_.GetCell(x + dx, y + dy);
-      if (cell) {
-        cell->SetCellType(CellType::kFactory);
-      }
+      map_.GetCell(x + dx, y + dy)->SetCellType(CellType::kFactory);
     }
   }
-  RobotFactory* factory = new RobotFactory(x, y, spawn_interval);
-  map_.AddFactory(factory);
+
   return true;
 }
+
+Map& Game::GetMap() { return map_; }
 
 bool Game::PlayerMove(Direction direction) {
   ProcessStartTurn();
@@ -66,7 +78,6 @@ bool Game::PlayerMove(Direction direction) {
     return false;
 
   if (!player_->CanMove()) {
-    std::cout << "Вы замедлены и пропускаете ход!\n";
     EndMove();
     return false;
   }
@@ -89,6 +100,14 @@ bool Game::PlayerMove(Direction direction) {
 
   CheckGameState();
   return false;
+}
+
+int Game::GetPlayerPendingUpgrades() const {
+  if (player_ == nullptr) {
+    return 0;
+  }
+
+  return player_->GetPendingUpgrades();
 }
 
 void Game::EndMove() {
@@ -157,10 +176,20 @@ void Game::EnemyMove() {
 }
 
 void Game::CleanupDeadRobots() {
-  for (auto robot : map_.GetRobots()) {
-    if (robot->GetHealth() <= 0) {
-      map_.DeleteRobot(robot);
+  std::vector<Robot*> dead_robots;
+
+  for (Robot* robot : map_.GetRobots()) {
+    if (robot == player_) {
+      continue;
     }
+
+    if (robot->GetHealth() <= 0) {
+      dead_robots.push_back(robot);
+    }
+  }
+
+  for (Robot* robot : dead_robots) {
+    map_.DeleteRobot(robot);
   }
 }
 
@@ -172,28 +201,21 @@ void Game::CheckGameState() {
   }
 }
 
-bool Game::AddAbilityToPlayer() {
-  if (!player_ || player_->GetHealth() <= 0) return false;
+bool Game::AddAbilityToPlayer(int ability_id) {
+  if (!player_ || player_->GetHealth() <= 0) {
+    return false;
+  }
 
-  int spell_id;
-  std::cout << "\n=== Выбор способности ===\n";
-  std::cout << "0 - AoE Attack (Удар вокруг)\n";
-  std::cout << "1 - Range Attack (Дальний удар)\n";
-  std::cout << "2 - Healing (Лечение)\n";
-  std::cout << "3 - Teleportation (Телепортация)\n";
-  std::cout << "Выберите способность (0-3): ";
-  std::cin >> spell_id;
-
-  return player_->AddAbility(spell_id);
+  return player_->AddAbility(ability_id);
 }
 
-bool Game::PlayerUseAbility(int slot_index) {
+bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
   if (state_ != GameState::kInProgress || !player_ ||
       player_->GetHealth() <= 0) {
     return false;
   }
 
-  bool success = player_->UseAbility(slot_index, map_);
+  bool success = player_->UseAbility(slot_index, map_, target);
 
   if (success) {
     map_.UpdateVisibility(player_->GetPosX(), player_->GetPosY(),
@@ -203,12 +225,12 @@ bool Game::PlayerUseAbility(int slot_index) {
   return success;
 }
 
-bool Game::CheckPlayerUpgrades() {
-  if (player_ && player_->HasPendingUpgrade()) {
-    player_->ProcessUpgrade();
-    return true;
+bool Game::PlayerProcessUpgrade(UpgradeChoice choice, int selection) {
+  if (player_ == nullptr) {
+    return false;
   }
-  return false;
+
+  return player_->ProcessUpgrade(choice, selection);
 }
 
 void Game::ProcessStartTurn() {
@@ -221,3 +243,50 @@ const Map& Game::GetMap() const { return map_; }
 const Robot* Game::GetPlayer() const { return player_; }
 GameState Game::GetState() const { return state_; }
 int Game::GetMoveCount() const { return moves_count_; }
+
+std::unique_ptr<Robot> Game::ExtractPlayer() {
+  if (player_ == nullptr) {
+    return nullptr;
+  }
+
+  auto extracted_player = map_.ExtractRobot(player_);
+
+  if (extracted_player) {
+    player_ = nullptr;
+  }
+
+  return extracted_player;
+}
+
+bool Game::ReplacePlayer(std::unique_ptr<Robot>& player) {
+  if (!player || !player_) {
+    return false;
+  }
+
+  if (player->GetTeam() != Team::kPlayer || player->GetHealth() <= 0) {
+    return false;
+  }
+
+  if (state_ != GameState::kInProgress) {
+    return false;
+  }
+
+  int spawn_x = player_->GetPosX();
+  int spawn_y = player_->GetPosY();
+
+  Robot* old_player = player_;
+  Robot* new_player = player.get();
+
+  map_.AddRobot(std::move(player));
+
+  map_.DeleteRobot(old_player);
+
+  player_ = new_player;
+
+  player_->SetPosition(spawn_x, spawn_y);
+  player_->PrepareForNextLevel();
+
+  map_.UpdateVisibility(spawn_x, spawn_y, player_->GetVisionRadius());
+
+  return true;
+}

@@ -11,3 +11,7 @@ void BurningStatus::OnTurnEnd(Robot& target) {
     --turns_left_;
   }
 }
+
+void BurningStatus::Serialize(std::ostream& out) const {
+  out << GetName() << ' ' << turns_left_ << ' ' << damage_per_turn_ << '\n';
+}

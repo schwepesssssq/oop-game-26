@@ -8,18 +8,15 @@
 RangeAttack::RangeAttack(int range, int damage)
     : range_(range), damage_(damage) {}
 
-bool RangeAttack::UseAbility(Robot& user, Map& map) {
-  if (user.GetHealth() <= 0) return false;
+bool RangeAttack::UseAbility(Robot& user, Map& map,
+                             const AbilityTarget& target) {
+  if (user.GetHealth() <= 0 || user.GetEnergy() < energy_cost_) {
+    return false;
+  }
+  int x = target.x;
+  int y = target.y;
 
-  std::cout << "Введите координату x цели: " << std::endl;
-  int x;
-  std::cin >> x;
-
-  std::cout << "Введите координату y цели: " << std::endl;
-  int y;
-  std::cin >> y;
-
-  if ((x >= 0 && x <= map.GetWidth()) && (y >= 0 && y <= map.GetHeight())) {
+  if (x >= 0 && x < map.GetWidth() && y >= 0 && y < map.GetHeight()) {
     for (Robot* robot : map.GetRobots()) {
       if ((robot->GetPosX() == x) && (robot->GetPosY() == y) &&
           (robot != &user)) {
@@ -34,7 +31,11 @@ bool RangeAttack::UseAbility(Robot& user, Map& map) {
     }
   }
 
-    return false;
+  return false;
 }
 
 void RangeAttack::UpgradeAbility() { damage_ += damage_increase_bonus_; }
+
+void RangeAttack::Serialize(std::ostream& out) const {
+  out << GetId() << ' ' << range_ << ' ' << damage_ << '\n';
+}

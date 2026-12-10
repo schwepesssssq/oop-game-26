@@ -1,6 +1,7 @@
 #ifndef MAP_H
 #define MAP_H
 
+#include <memory>
 #include <vector>
 
 #include "Cell.h"
@@ -16,6 +17,9 @@ class Map {
   Map(int width, int height);
   ~Map();
 
+  Map(const Map&) = delete;
+  Map& operator=(const Map&) = delete;
+
   int GetWidth() const;
   int GetHeight() const;
 
@@ -23,14 +27,19 @@ class Map {
 
   Cell* GetCell(int x, int y);
   const Cell* GetCell(int x, int y) const;
+
   bool IsCellWalkable(int x, int y) const;
 
-  const std::vector<Robot*>& GetRobots() const;
-  void AddRobot(Robot* robot);
+  std::vector<Robot*> GetRobots() const;
+
+  void AddRobot(std::unique_ptr<Robot> robot);
   void DeleteRobot(Robot* robot);
 
-  const std::vector<RobotFactory*>& GetFactories() const;
-  void AddFactory(RobotFactory* factory);
+  std::unique_ptr<Robot> ExtractRobot(Robot* robot);
+
+  std::vector<RobotFactory*> GetFactories() const;
+
+  void AddFactory(std::unique_ptr<RobotFactory> factory);
   void DeleteFactory(RobotFactory* factory);
 
   void UpdateVisibility(int center_x, int center_y, int vision_radius);
@@ -40,9 +49,11 @@ class Map {
 
   int width_;
   int height_;
+
   std::vector<std::vector<Cell>> grid_;
-  std::vector<Robot*> robots_;
-  std::vector<RobotFactory*> factories_;
+
+  std::vector<std::unique_ptr<Robot>> robots_;
+  std::vector<std::unique_ptr<RobotFactory>> factories_;
 };
 
 #endif

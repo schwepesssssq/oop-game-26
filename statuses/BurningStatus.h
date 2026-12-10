@@ -15,7 +15,7 @@ class BurningStatus : public Status {
   void OnTurnEnd(Robot& target) override;
   bool IsExpired() const override { return turns_left_ <= 0; }
   std::string GetName() const override { return "Burning"; }
-
+  void Serialize(std::ostream& out) const override;
   void AddDuration(int turns) { turns_left_ += turns; }
 };
 

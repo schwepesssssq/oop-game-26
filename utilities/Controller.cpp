@@ -2,16 +2,40 @@
 
 #include <cctype>
 #include <iostream>
+#include <string>
 
+#include "../abilities/Ability.h"
 #include "Game.h"
+#include "GameCommand.h"
+#include "InputSystem.h"
 #include "Move.h"
 #include "Visual.h"
 
-Controller::Controller(Game& game) : game_(game) {}
+Controller::Controller(Game& game) : game_(game) {
+  if (!input_system_.LoadConfig("controls.cfg")) {
+    std::cout << "Invalid or missing controls.cfg.\n";
+    std::cout << "Default controls will be used.\n";
+  }
+}
 
 void Controller::Run() {
+  PrintControls();
+
   while (game_.GetState() == GameState::kInProgress) {
-    game_.CheckPlayerUpgrades();
+    int pending_upgrades = game_.GetPlayerPendingUpgrades();
+
+    if (pending_upgrades > 0) {
+      char learn_key = input_system_.GetKey("learn_ability");
+      char upgrade_key = input_system_.GetKey("upgrade_ability");
+
+      std::cout << "\nAvailable upgrades: " << pending_upgrades << '\n';
+
+      std::cout << "Learn ability: " << learn_key << "0-" << learn_key << "3\n";
+
+      std::cout << "Upgrade ability: " << upgrade_key << "1-" << upgrade_key
+                << "4\n";
+    }
+
     Visual::Render(game_);
 
     if (!ProcessInput()) {
@@ -29,45 +53,61 @@ void Controller::Run() {
 }
 
 bool Controller::ProcessInput() {
-  std::string input;
-  std::cin >> input;
+  GameCommand command = input_system_.ReadCommand();
 
-  if (input.length() != 1) {
-    return true;
-  }
+  switch (command.type) {
+    case CommandType::kMove:
+      if (!game_.PlayerMove(command.direction)) {
+        std::cout << "Move was not performed (blocked or slowed).\n";
+      }
+      break;
 
-  char cmd = std::tolower(input[0]);
+    case CommandType::kUseAbility: {
+      AbilityTarget target;
+      target.x = command.target_x;
+      target.y = command.target_y;
 
-  if (cmd >= '1' && cmd <= '4') {
-    int slot_index = cmd - '1';
-
-    if (game_.PlayerUseAbility(slot_index)) {
-    } else {
-      std::cout << "Couldn't use ability." << std::endl;
+      if (!game_.PlayerUseAbility(command.ability_slot, target)) {
+        std::cout << "Couldn't use ability.\n";
+      }
+      break;
     }
-    return true;
-  }
 
-  Direction direction;
-  switch (std::tolower(input[0])) {
-    case 'w':
-      direction = Direction::kUp;
+    case CommandType::kProcessUpgrade:
+      if (!game_.PlayerProcessUpgrade(command.upgrade_choice,
+                                      command.selection)) {
+        std::cout << "Couldn't process upgrade.\n";
+      }
       break;
-    case 's':
-      direction = Direction::kDown;
-      break;
-    case 'a':
-      direction = Direction::kLeft;
-      break;
-    case 'd':
-      direction = Direction::kRight;
-      break;
-    case 'q':
+
+    case CommandType::kExit:
       return false;
+
+    case CommandType::kNone:
     default:
-      return true;
+      break;
   }
 
-  game_.PlayerMove(direction);
   return true;
+}
+
+void Controller::PrintControls() const {
+  std::cout << "\nControls:\n";
+
+  std::cout << "Move up: " << input_system_.GetKey("move_up") << '\n';
+
+  std::cout << "Move down: " << input_system_.GetKey("move_down") << '\n';
+
+  std::cout << "Move left: " << input_system_.GetKey("move_left") << '\n';
+
+  std::cout << "Move right: " << input_system_.GetKey("move_right") << '\n';
+
+  for (int i = 1; i <= 4; ++i) {
+    std::cout << "Ability " << i << ": "
+              << input_system_.GetKey("ability_" + std::to_string(i)) << '\n';
+  }
+
+  std::cout << "Exit: " << input_system_.GetKey("exit") << '\n';
+
+  std::cout << '\n';
 }

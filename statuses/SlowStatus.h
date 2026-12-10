@@ -8,7 +8,7 @@ class SlowStatus : public Status {
 
  public:
   explicit SlowStatus(int turns = 1) : turns_left_(turns) {}
-
+  void Serialize(std::ostream& out) const override;
   void OnTurnStart(Robot& target) override;
   void OnTurnEnd(Robot& target) override;
   bool CanMove() const override { return false; }

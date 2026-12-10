@@ -1,6 +1,8 @@
 #ifndef CONTROLLER_H
 #define CONTROLLER_H
 
+#include "InputSystem.h"
+
 class Game;
 
 class Controller {
@@ -10,8 +12,10 @@ class Controller {
 
  private:
   bool ProcessInput();
+  void PrintControls() const;
 
   Game& game_;
+  InputSystem input_system_;
 };
 
 #endif
