@@ -1,18 +1,20 @@
 #include "Move.h"
 
+#include <utility>
+
 #include "Cell.h"
 #include "Map.h"
 #include "Robot.h"
 
-bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
+MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
   constexpr int kMoveEnergyCost = 6;
 
   if (robot.GetHealth() <= 0 || !robot.CanMove()) {
-    return false;
+    return MoveResult::kBlocked;
   }
 
   if (robot.GetEnergy() < kMoveEnergyCost) {
-    return false;
+    return MoveResult::kBlocked;
   }
 
   int robot_x = robot.GetPosX();
@@ -34,23 +36,26 @@ bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
     case Direction::kLeft:
       --robot_x;
       break;
+
+    default:
+      return MoveResult::kBlocked;
   }
 
   if (!map.IsValidPosition(robot_x, robot_y)) {
-    return false;
+    return MoveResult::kBlocked;
   }
 
   Cell* next_cell = map.GetCell(robot_x, robot_y);
 
   if (next_cell->GetCellType() == CellType::kWall ||
       next_cell->GetCellType() == CellType::kFactory) {
-    return false;
+    return MoveResult::kBlocked;
   }
 
   int cost = next_cell->GetMoveCost();
 
   if (robot.GetMovePoints() < cost) {
-    return false;
+    return MoveResult::kBlocked;
   }
 
   for (Robot* another_robot : map.GetRobots()) {
@@ -60,11 +65,15 @@ bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
 
     if (robot_x == another_robot->GetPosX() &&
         robot_y == another_robot->GetPosY()) {
-      robot.Interact(*another_robot);
+      if (!robot.Interact(*another_robot)) {
+        return MoveResult::kBlocked;
+      }
 
       if (another_robot->GetHealth() > 0) {
+        robot.UseMovePoints(cost);
         robot.ConsumeEnergy(kMoveEnergyCost);
-        return false;
+
+        return MoveResult::kInteracted;
       }
 
       break;
@@ -83,5 +92,5 @@ bool Move::TryToMove(Robot& robot, Direction direction, Map& map) {
     }
   }
 
-  return true;
+  return MoveResult::kMoved;
 }

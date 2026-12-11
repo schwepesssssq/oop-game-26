@@ -1,5 +1,7 @@
 #include "RobotFactory.h"
 
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "Game.h"
@@ -46,3 +48,50 @@ bool RobotFactory::UpdateAndTrySpawn(Game& game) {
 int RobotFactory::GetPosX() const { return top_left_x_; }
 int RobotFactory::GetPosY() const { return top_left_y_; }
 int RobotFactory::GetMoveCount() const { return move_count_; }
+int RobotFactory::GetSpawnInterval() const { return spawn_interval_; }
+void RobotFactory::Serialize(std::ostream& out) const {
+  out << "FACTORY\n";
+
+  out << top_left_x_ << ' ' << top_left_y_ << '\n';
+
+  out << spawn_interval_ << ' ' << move_count_ << '\n';
+
+  out << "END_FACTORY\n";
+}
+std::unique_ptr<RobotFactory> RobotFactory::Deserialize(std::istream& in) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "FACTORY") {
+    throw std::runtime_error("Expected FACTORY");
+  }
+
+  int x, y;
+  int spawn_interval;
+  int move_count;
+
+  if (!(in >> x >> y >> spawn_interval >> move_count)) {
+    throw std::runtime_error("Failed to read factory data");
+  }
+
+  if (x < 0 || y < 0) {
+    throw std::runtime_error("Invalid factory position");
+  }
+
+  if (spawn_interval <= 0) {
+    throw std::runtime_error("Invalid factory spawn interval");
+  }
+
+  if (move_count < 0 || move_count >= spawn_interval) {
+    throw std::runtime_error("Invalid factory move count");
+  }
+
+  if (!(in >> marker) || marker != "END_FACTORY") {
+    throw std::runtime_error("Expected END_FACTORY");
+  }
+
+  auto factory = std::make_unique<RobotFactory>(x, y, spawn_interval);
+
+  factory->move_count_ = move_count;
+
+  return factory;
+}

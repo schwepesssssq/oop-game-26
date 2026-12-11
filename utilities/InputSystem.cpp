@@ -79,6 +79,12 @@ GameCommand InputSystem::ParseInput(const std::string& input) {
       command.type = CommandType::kMove;
       command.direction = Direction::kRight;
 
+    } else if (key == config_.GetKey("save")) {
+      command.type = CommandType::kSave;
+
+    } else if (key == config_.GetKey("load")) {
+      command.type = CommandType::kLoad;
+
     } else if (key == config_.GetKey("exit")) {
       command.type = CommandType::kExit;
     }

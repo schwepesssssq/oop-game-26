@@ -1,7 +1,11 @@
 #include "Map.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 #include "Robot.h"
 #include "RobotFactory.h"
@@ -131,17 +135,239 @@ void Map::InitMap() {
 void Map::UpdateVisibility(int center_x, int center_y, int vision_radius) {
   for (int y = 0; y < height_; ++y) {
     for (int x = 0; x < width_; ++x) {
-      grid_[y][x].SetVisible(false);
+      bool visible =
+          std::abs(static_cast<long long>(x) - center_x) <= vision_radius &&
+          std::abs(static_cast<long long>(y) - center_y) <= vision_radius;
+
+      grid_[y][x].SetVisible(visible);
+    }
+  }
+}
+
+Map::Map(Map&& other) noexcept = default;
+
+Map& Map::operator=(Map&& other) noexcept = default;
+
+void Map::Serialize(std::ostream& out) const {
+  out << "MAP\n";
+
+  out << width_ << ' ' << height_ << '\n';
+
+  out << "CELLS\n";
+
+  for (int y = 0; y < height_; ++y) {
+    for (int x = 0; x < width_; ++x) {
+      grid_[y][x].Serialize(out);
     }
   }
 
-  for (int dy = -vision_radius; dy <= vision_radius; ++dy) {
-    for (int dx = -vision_radius; dx <= vision_radius; ++dx) {
-      int new_x = center_x + dx;
-      int new_y = center_y + dy;
-      if (IsValidPosition(new_x, new_y)) {
-        grid_[new_y][new_x].SetVisible(true);
+  out << "ROBOTS\n";
+  out << robots_.size() << '\n';
+
+  for (const auto& robot : robots_) {
+    robot->Serialize(out);
+  }
+
+  out << "FACTORIES\n";
+  out << factories_.size() << '\n';
+
+  for (const auto& factory : factories_) {
+    factory->Serialize(out);
+  }
+
+  out << "END_MAP\n";
+}
+
+Map Map::Deserialize(std::istream& in) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "MAP") {
+    throw std::runtime_error("Expected MAP");
+  }
+
+  int width, height;
+
+  if (!(in >> width >> height)) {
+    throw std::runtime_error("Failed to read map size");
+  }
+
+  if (width < kMinSize || width > kMaxSize || height < kMinSize ||
+      height > kMaxSize) {
+    throw std::runtime_error("Invalid map size");
+  }
+
+  Map map(width, height);
+
+  // Загрузка клеток
+
+  if (!(in >> marker) || marker != "CELLS") {
+    throw std::runtime_error("Expected CELLS");
+  }
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      map.grid_[y][x] = Cell::Deserialize(in);
+    }
+  }
+
+  // Загрузка роботов
+
+  if (!(in >> marker) || marker != "ROBOTS") {
+    throw std::runtime_error("Expected ROBOTS");
+  }
+
+  int robot_count;
+
+  if (!(in >> robot_count) || robot_count < 0) {
+    throw std::runtime_error("Invalid robot count");
+  }
+
+  for (int i = 0; i < robot_count; ++i) {
+    auto robot = Robot::Deserialize(in);
+
+    map.AddRobot(std::move(robot));
+  }
+
+  // Загрузка фабрик
+
+  if (!(in >> marker) || marker != "FACTORIES") {
+    throw std::runtime_error("Expected FACTORIES");
+  }
+
+  int factory_count;
+
+  if (!(in >> factory_count) || factory_count < 0 ||
+      factory_count > (width * height) / 4) {
+    throw std::runtime_error("Invalid factory count");
+  }
+
+  for (int i = 0; i < factory_count; ++i) {
+    auto factory = RobotFactory::Deserialize(in);
+
+    map.AddFactory(std::move(factory));
+  }
+
+  if (!(in >> marker) || marker != "END_MAP") {
+    throw std::runtime_error("Expected END_MAP");
+  }
+
+  map.ValidateLoadedMap();
+
+  return map;
+}
+
+void Map::ValidateLoadedMap() const {
+  std::vector<std::vector<bool>> occupied(height_,
+                                          std::vector<bool>(width_, false));
+
+  std::vector<std::vector<bool>> factory_cells(
+      height_, std::vector<bool>(width_, false));
+
+  int player_count = 0;
+
+  // Проверка роботов
+  for (const auto& robot : robots_) {
+    int x = robot->GetPosX();
+    int y = robot->GetPosY();
+
+    if (!IsValidPosition(x, y)) {
+      throw std::runtime_error("Robot outside map");
+    }
+
+    if (robot->GetTeam() == Team::kPlayer) {
+      ++player_count;
+    }
+
+    if (grid_[y][x].GetCellType() != CellType::kFree) {
+      throw std::runtime_error("Robot on invalid cell");
+    }
+
+    if (robot->GetHealth() > 0) {
+      if (occupied[y][x]) {
+        throw std::runtime_error("Overlapping robots");
+      }
+
+      occupied[y][x] = true;
+    }
+  }
+
+  if (player_count != 1) {
+    throw std::runtime_error("Invalid player count");
+  }
+
+  // Проверка фабрик
+  for (const auto& factory : factories_) {
+    int x = factory->GetPosX();
+    int y = factory->GetPosY();
+
+    if (x < 0 || y < 0 || x >= width_ - 1 || y >= height_ - 1) {
+      throw std::runtime_error("Factory outside map");
+    }
+
+    for (int dy = 0; dy < 2; ++dy) {
+      for (int dx = 0; dx < 2; ++dx) {
+        int cell_x = x + dx;
+        int cell_y = y + dy;
+
+        if (factory_cells[cell_y][cell_x]) {
+          throw std::runtime_error("Overlapping factories");
+        }
+
+        if (grid_[cell_y][cell_x].GetCellType() != CellType::kFactory) {
+          throw std::runtime_error("Invalid factory terrain");
+        }
+
+        factory_cells[cell_y][cell_x] = true;
       }
     }
   }
+
+  // Проверка клеток без соответствующих фабрик
+  for (int y = 0; y < height_; ++y) {
+    for (int x = 0; x < width_; ++x) {
+      if (grid_[y][x].GetCellType() == CellType::kFactory &&
+          !factory_cells[y][x]) {
+        throw std::runtime_error("Factory cell without factory");
+      }
+    }
+  }
+}
+
+bool Map::SwapRobot(Robot* robot,
+                    std::unique_ptr<Robot>& replacement) noexcept {
+  if (!robot || !replacement) {
+    return false;
+  }
+
+  for (auto& item : robots_) {
+    if (item.get() == robot) {
+      item.swap(replacement);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool Map::SwapRobot(Robot* robot, Map& other_map, Robot* other_robot) noexcept {
+  if (!robot || !other_robot || this == &other_map) {
+    return false;
+  }
+
+  for (auto& item : robots_) {
+    if (item.get() != robot) {
+      continue;
+    }
+
+    for (auto& other_item : other_map.robots_) {
+      if (other_item.get() == other_robot) {
+        item.swap(other_item);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  return false;
 }

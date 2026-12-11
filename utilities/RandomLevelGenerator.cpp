@@ -14,25 +14,26 @@
 RandomLevelGenerator::RandomLevelGenerator()
     : generator_(std::random_device{}()) {}
 
-std::unique_ptr<Game> RandomLevelGenerator::Generate(int level_number) {
+std::unique_ptr<Game> RandomLevelGenerator::Generate(int level_number,
+                                                     Difficulty difficulty) {
   constexpr int kMaxAttempts = 100;
 
   if (level_number < 1) {
     throw std::invalid_argument("Invalid level number");
   }
 
-  int difficulty = std::min(level_number - 1, 11);
+  int level_difficulty = std::min(level_number - 1, 11);
 
-  int enemy_count = 3 + difficulty * 2;
+  int enemy_count = 3 + level_difficulty * 2;
 
-  int factory_count = std::min(1 + difficulty / 2, 5);
+  int factory_count = std::min(1 + level_difficulty / 2, 5);
 
-  int spawn_interval = std::max(10 - difficulty, 3);
+  int spawn_interval = std::max(10 - level_difficulty, 3);
 
   MapValidator validator;
 
   for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
-    auto game = std::make_unique<Game>(20, 20);
+    auto game = std::make_unique<Game>(20, 20, difficulty);
 
     GenerateTerrain(game->GetMap());
 
@@ -40,7 +41,9 @@ std::unique_ptr<Game> RandomLevelGenerator::Generate(int level_number) {
       continue;
     }
 
-    game->AddAbilityToPlayer(0);
+    if (!game->AddAbilityToPlayer(0)) {
+      throw std::runtime_error("Failed to add player ability");
+    }
 
     try {
       GenerateFactories(*game, factory_count, spawn_interval);
@@ -196,69 +199,4 @@ void RandomLevelGenerator::GenerateFactories(Game& game, int factory_count,
   if (created_factories != factory_count) {
     throw std::runtime_error("Failed to place all factories");
   }
-}
-
-bool RandomLevelGenerator::IsMapConnected(const Game& game) const {
-  const Map& map = game.GetMap();
-  const Robot* player = game.GetPlayer();
-
-  if (player == nullptr) {
-    return false;
-  }
-
-  int width = map.GetWidth();
-  int height = map.GetHeight();
-
-  std::vector<std::vector<bool>> visited(height,
-                                         std::vector<bool>(width, false));
-
-  std::queue<std::pair<int, int>> positions;
-
-  int start_x = player->GetPosX();
-  int start_y = player->GetPosY();
-
-  positions.emplace(start_x, start_y);
-  visited[start_y][start_x] = true;
-
-  const int dx[] = {0, 0, -1, 1};
-  const int dy[] = {-1, 1, 0, 0};
-
-  while (!positions.empty()) {
-    auto [x, y] = positions.front();
-    positions.pop();
-
-    for (int i = 0; i < 4; ++i) {
-      int new_x = x + dx[i];
-      int new_y = y + dy[i];
-
-      if (!map.IsValidPosition(new_x, new_y)) {
-        continue;
-      }
-
-      if (visited[new_y][new_x]) {
-        continue;
-      }
-
-      const Cell* cell = map.GetCell(new_x, new_y);
-
-      if (cell->GetCellType() != CellType::kFree) {
-        continue;
-      }
-
-      visited[new_y][new_x] = true;
-      positions.emplace(new_x, new_y);
-    }
-  }
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const Cell* cell = map.GetCell(x, y);
-
-      if (cell->GetCellType() == CellType::kFree && !visited[y][x]) {
-        return false;
-      }
-    }
-  }
-
-  return true;
 }

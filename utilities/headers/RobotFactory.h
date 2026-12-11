@@ -1,6 +1,10 @@
 #ifndef ROBOTFACTORY_H
 #define ROBOTFACTORY_H
 
+#include <istream>
+#include <memory>
+#include <ostream>
+
 class Game;
 
 class RobotFactory {
@@ -12,6 +16,11 @@ class RobotFactory {
   int GetPosX() const;
   int GetPosY() const;
   int GetMoveCount() const;
+  int GetSpawnInterval() const;
+
+  void Serialize(std::ostream& out) const;
+
+  static std::unique_ptr<RobotFactory> Deserialize(std::istream& in);
 
  private:
   const int top_left_x_;

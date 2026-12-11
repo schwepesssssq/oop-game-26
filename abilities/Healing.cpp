@@ -4,7 +4,7 @@
 
 Healing::Healing(int healing_points) : healing_(healing_points) {}
 
-bool Healing::UseAbility(Robot& user, Map& map, const AbilityTarget& target) {
+bool Healing::UseAbility(Robot& user, Map&, const AbilityTarget&) {
   if (user.GetHealth() <= 0) return false;
 
   if (user.GetEnergy() < energy_cost_) {
@@ -27,7 +27,10 @@ bool Healing::UseAbility(Robot& user, Map& map, const AbilityTarget& target) {
   return true;
 }
 
-void Healing::UpgradeAbility() { healing_ += healing_increase_bonus_; }
+bool Healing::UpgradeAbility() {
+  healing_ += healing_increase_bonus_;
+  return true;
+}
 
 void Healing::Serialize(std::ostream& out) const {
   out << GetId() << ' ' << healing_ << '\n';

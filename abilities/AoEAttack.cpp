@@ -7,7 +7,7 @@
 AoEAttack::AoEAttack(int radius, int damage)
     : radius_(radius), damage_(damage) {}
 
-bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget& target) {
+bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget&) {
   if (user.GetHealth() <= 0 || user.GetEnergy() < energy_cost_) {
     return false;
   }
@@ -25,7 +25,10 @@ bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget& target) {
   return true;
 }
 
-void AoEAttack::UpgradeAbility() { radius_ += upgrade_area_; }
+bool AoEAttack::UpgradeAbility() {
+  radius_ += upgrade_area_;
+  return true;
+}
 
 void AoEAttack::Serialize(std::ostream& out) const {
   out << GetId() << ' ' << radius_ << ' ' << damage_ << '\n';

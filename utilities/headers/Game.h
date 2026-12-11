@@ -1,10 +1,13 @@
 #ifndef GAME_H
 #define GAME_H
 
+#include <istream>
 #include <memory>
+#include <ostream>
 #include <vector>
 
 #include "../../abilities/Ability.h"
+#include "DifficultySettings.h"
 #include "Map.h"
 #include "Move.h"
 #include "UpgradeChoice.h"
@@ -16,7 +19,8 @@ enum class GameState { kInProgress, kPlayerWon, kPlayerLost };
 
 class Game {
  public:
-  Game(int map_width, int map_height);
+  Game(int map_width, int map_height,
+       Difficulty difficulty = Difficulty::kNormal);
   std::unique_ptr<Robot> ExtractPlayer();
 
   bool ReplacePlayer(std::unique_ptr<Robot>& player);
@@ -37,17 +41,25 @@ class Game {
   bool PlayerUseAbility(int slot_index, const AbilityTarget& target);
   bool PlayerProcessUpgrade(UpgradeChoice choice, int selection);
   void ProcessStartTurn();
+  void Serialize(std::ostream& out) const;
+
+  static std::unique_ptr<Game> Deserialize(std::istream& in);
+  bool TransferPlayerTo(Game& next_game);
+  Difficulty GetDifficulty() const;
 
  private:
-  static constexpr int kEnergyRegenPerTurn = 5;
+  Game(Map&& map, Difficulty difficulty);
   void EndMove();
   void EnemyMove();
   void CleanupDeadRobots();
   void CheckGameState();
+  DifficultySettings difficulty_settings_;
   Map map_;
   Robot* player_;
   GameState state_;
   int moves_count_;
+  static constexpr int kEnemyEnergyRegenPerTurn = 5;
+  Move move_;
 };
 
 #endif

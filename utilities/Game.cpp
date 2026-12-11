@@ -2,17 +2,39 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 #include "Cell.h"
 #include "Move.h"
 #include "Robot.h"
 #include "RobotFactory.h"
 
-Game::Game(int map_width, int map_height)
-    : map_(map_width, map_height),
+Game::Game(int map_width, int map_height, Difficulty difficulty)
+    : difficulty_settings_(difficulty),
+      map_(map_width, map_height),
       player_(nullptr),
       state_(GameState::kInProgress),
       moves_count_(1) {}
+
+Game::Game(Map&& map, Difficulty difficulty)
+    : difficulty_settings_(difficulty),
+      map_(std::move(map)),
+      player_(nullptr),
+      state_(GameState::kInProgress),
+      moves_count_(1) {
+  for (Robot* robot : map_.GetRobots()) {
+    if (robot->GetTeam() == Team::kPlayer) {
+      player_ = robot;
+      break;
+    }
+  }
+
+  if (!player_) {
+    throw std::runtime_error("Player not found");
+  }
+}
 
 bool Game::AddPlayerRobot(int x, int y) {
   if (player_ != nullptr || !map_.IsCellWalkable(x, y)) {
@@ -37,7 +59,11 @@ bool Game::AddEnemyRobot(int x, int y) {
     return false;
   }
 
-  auto enemy = std::make_unique<Robot>(100, 100, 15, 2, Team::kEnemy, x, y);
+  int health = difficulty_settings_.ModifyEnemyHealth(100);
+  int attack = difficulty_settings_.ModifyEnemyAttack(15);
+
+  auto enemy =
+      std::make_unique<Robot>(health, 100, attack, 2, Team::kEnemy, x, y);
 
   int random_spell = 2 + (std::rand() % 2);
 
@@ -57,7 +83,10 @@ bool Game::AddFactory(int x, int y, int spawn_interval) {
     }
   }
 
-  auto factory = std::make_unique<RobotFactory>(x, y, spawn_interval);
+  int modified_interval =
+      difficulty_settings_.ModifyFactoryInterval(spawn_interval);
+
+  auto factory = std::make_unique<RobotFactory>(x, y, modified_interval);
 
   map_.AddFactory(std::move(factory));
 
@@ -73,33 +102,39 @@ bool Game::AddFactory(int x, int y, int spawn_interval) {
 Map& Game::GetMap() { return map_; }
 
 bool Game::PlayerMove(Direction direction) {
-  ProcessStartTurn();
-  if (state_ != GameState::kInProgress || !player_ || player_->GetHealth() <= 0)
-    return false;
-
-  if (!player_->CanMove()) {
-    EndMove();
+  if (state_ != GameState::kInProgress || !player_) {
     return false;
   }
-  bool made_any_move = false;
+
+  ProcessStartTurn();
+
+  if (player_->GetHealth() <= 0) {
+    CheckGameState();
+    return false;
+  }
+
+  bool action_performed = false;
 
   while (player_->GetMovePoints() > 0) {
-    bool step_success = Move::TryToMove(*player_, direction, map_);
+    MoveResult result = move_.TryToMove(*player_, direction, map_);
 
-    if (!step_success) break;
+    if (result == MoveResult::kBlocked) {
+      break;
+    }
 
-    made_any_move = true;
+    action_performed = true;
+
+    if (result == MoveResult::kInteracted) {
+      break;
+    }
+
     map_.UpdateVisibility(player_->GetPosX(), player_->GetPosY(),
                           player_->GetVisionRadius());
   }
 
-  if (made_any_move) {
-    EndMove();
-    return true;
-  }
+  EndMove();
 
-  CheckGameState();
-  return false;
+  return action_performed;
 }
 
 int Game::GetPlayerPendingUpgrades() const {
@@ -114,45 +149,62 @@ void Game::EndMove() {
   CleanupDeadRobots();
   CheckGameState();
 
-  if (state_ != GameState::kInProgress) return;
+  if (state_ != GameState::kInProgress) {
+    return;
+  }
 
   EnemyMove();
 
-  for (auto factory : map_.GetFactories()) {
+  CleanupDeadRobots();
+  CheckGameState();
+
+  if (state_ != GameState::kInProgress) {
+    return;
+  }
+
+  for (RobotFactory* factory : map_.GetFactories()) {
     factory->UpdateAndTrySpawn(*this);
   }
 
-  CleanupDeadRobots();
-
   if (player_ && player_->GetHealth() > 0) {
     player_->ProcessStatusesEnd();
-    player_->RestoreEnergy(kEnergyRegenPerTurn);
-    player_->ResetMovePoints();
-  }
 
-  for (auto& enemy : map_.GetRobots()) {
-    if (enemy == player_) {
-      continue;
+    if (player_->GetHealth() > 0) {
+      player_->RestoreEnergy(difficulty_settings_.GetEnergyRegen());
+
+      player_->ResetMovePoints();
     }
-    enemy->ProcessStatusesEnd();
-    enemy->RestoreEnergy(kEnergyRegenPerTurn);
-    enemy->ResetMovePoints();
   }
 
+  CleanupDeadRobots();
   CheckGameState();
+
   ++moves_count_;
 }
 
 void Game::EnemyMove() {
-  if (!player_) return;
+  if (!player_ || player_->GetHealth() <= 0) {
+    return;
+  }
 
   int player_x = player_->GetPosX();
   int player_y = player_->GetPosY();
 
-  for (auto& enemy : map_.GetRobots()) {
-    if (enemy == player_) {
+  for (Robot* enemy : map_.GetRobots()) {
+    if (enemy == player_ || enemy->GetHealth() <= 0) {
       continue;
     }
+
+    if (player_->GetHealth() <= 0) {
+      break;
+    }
+
+    enemy->ProcessStatusesStart();
+
+    if (enemy->GetHealth() <= 0) {
+      continue;
+    }
+
     while (enemy->GetMovePoints() > 0) {
       int enemy_x = enemy->GetPosX();
       int enemy_y = enemy->GetPosY();
@@ -165,12 +217,21 @@ void Game::EnemyMove() {
         best_dir = (player_y > enemy_y) ? Direction::kDown : Direction::kUp;
       }
 
-      bool moved = Move::TryToMove(*enemy, best_dir, map_);
+      MoveResult result = move_.TryToMove(*enemy, best_dir, map_);
 
-      if (!moved) {
-        enemy->UseMovePoints(enemy->GetMovePoints());
+      if (result == MoveResult::kBlocked || result == MoveResult::kInteracted) {
         break;
       }
+
+      if (player_->GetHealth() <= 0) {
+        break;
+      }
+    }
+
+    if (enemy->GetHealth() > 0) {
+      enemy->ProcessStatusesEnd();
+      enemy->RestoreEnergy(kEnemyEnergyRegenPerTurn);
+      enemy->ResetMovePoints();
     }
   }
 }
@@ -218,8 +279,12 @@ bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
   bool success = player_->UseAbility(slot_index, map_, target);
 
   if (success) {
+    CleanupDeadRobots();
+
     map_.UpdateVisibility(player_->GetPosX(), player_->GetPosY(),
                           player_->GetVisionRadius());
+
+    CheckGameState();
   }
 
   return success;
@@ -274,14 +339,15 @@ bool Game::ReplacePlayer(std::unique_ptr<Robot>& player) {
   int spawn_x = player_->GetPosX();
   int spawn_y = player_->GetPosY();
 
-  Robot* old_player = player_;
   Robot* new_player = player.get();
 
-  map_.AddRobot(std::move(player));
-
-  map_.DeleteRobot(old_player);
+  if (!map_.SwapRobot(player_, player)) {
+    return false;
+  }
 
   player_ = new_player;
+
+  player.reset();
 
   player_->SetPosition(spawn_x, spawn_y);
   player_->PrepareForNextLevel();
@@ -289,4 +355,106 @@ bool Game::ReplacePlayer(std::unique_ptr<Robot>& player) {
   map_.UpdateVisibility(spawn_x, spawn_y, player_->GetVisionRadius());
 
   return true;
+}
+
+void Game::Serialize(std::ostream& out) const {
+  out << "GAME\n";
+
+  out << static_cast<int>(state_) << ' ' << moves_count_ << ' '
+      << static_cast<int>(GetDifficulty()) << '\n';
+
+  map_.Serialize(out);
+
+  out << "END_GAME\n";
+}
+
+std::unique_ptr<Game> Game::Deserialize(std::istream& in) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "GAME") {
+    throw std::runtime_error("Expected GAME");
+  }
+
+  int state_id;
+  int moves_count;
+  int difficulty_id;
+
+  if (!(in >> state_id >> moves_count >> difficulty_id)) {
+    throw std::runtime_error("Failed to read game data");
+  }
+
+  if (state_id < 0 || state_id > 2) {
+    throw std::runtime_error("Invalid game state");
+  }
+
+  if (moves_count < 1) {
+    throw std::runtime_error("Invalid move count");
+  }
+
+  if (difficulty_id < static_cast<int>(Difficulty::kEasy) ||
+      difficulty_id > static_cast<int>(Difficulty::kHard)) {
+    throw std::runtime_error("Invalid difficulty");
+  }
+
+  Difficulty difficulty = static_cast<Difficulty>(difficulty_id);
+
+  Map map = Map::Deserialize(in);
+
+  if (!(in >> marker) || marker != "END_GAME") {
+    throw std::runtime_error("Expected END_GAME");
+  }
+
+  auto game = std::unique_ptr<Game>(new Game(std::move(map), difficulty));
+
+  game->state_ = static_cast<GameState>(state_id);
+  game->moves_count_ = moves_count;
+
+  return game;
+}
+
+bool Game::TransferPlayerTo(Game& next_game) {
+  if (this == &next_game) {
+    return false;
+  }
+
+  if (!player_ || !next_game.player_) {
+    return false;
+  }
+
+  if (state_ != GameState::kPlayerWon ||
+      next_game.state_ != GameState::kInProgress) {
+    return false;
+  }
+
+  if (player_->GetTeam() != Team::kPlayer || player_->GetHealth() <= 0 ||
+      next_game.player_->GetTeam() != Team::kPlayer ||
+      next_game.player_->GetHealth() <= 0) {
+    return false;
+  }
+
+  int old_x = player_->GetPosX();
+  int old_y = player_->GetPosY();
+
+  int spawn_x = next_game.player_->GetPosX();
+  int spawn_y = next_game.player_->GetPosY();
+
+  if (!map_.SwapRobot(player_, next_game.map_, next_game.player_)) {
+    return false;
+  }
+
+  std::swap(player_, next_game.player_);
+
+  player_->SetPosition(old_x, old_y);
+
+  next_game.player_->SetPosition(spawn_x, spawn_y);
+  next_game.player_->PrepareForNextLevel();
+
+  next_game.map_.UpdateVisibility(spawn_x, spawn_y,
+                                  next_game.player_->GetVisionRadius());
+
+  return true;
+}
+
+Difficulty Game::GetDifficulty() const {
+  return difficulty_settings_.GetDifficulty();
 }

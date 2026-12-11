@@ -8,6 +8,8 @@
 
 class AbilityFactory {
  public:
+  std::unique_ptr<Ability> Create(int id) const;
+
   std::unique_ptr<Ability> Deserialize(std::istream& in) const;
 };
 

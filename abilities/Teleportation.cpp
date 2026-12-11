@@ -30,9 +30,12 @@ bool Teleportation::UseAbility(Robot& user, Map& map,
   return true;
 }
 
-void Teleportation::UpgradeAbility() {
-  if (energy_points_ - energy_cost_decrease_ <= 0) return;
+bool Teleportation::UpgradeAbility() {
+  if (energy_points_ - energy_cost_decrease_ <= 0) {
+    return false;
+  }
   energy_points_ -= energy_cost_decrease_;
+  return true;
 }
 
 void Teleportation::Serialize(std::ostream& out) const {

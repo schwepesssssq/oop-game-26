@@ -1,5 +1,11 @@
 #ifndef ROBOT_H
 #define ROBOT_H
+#include <istream>
+#include <memory>
+#include <ostream>
+#include <string>
+#include <vector>
+
 #include "../../Inventory.h"
 #include "../../statuses/Status.h"
 #include "UpgradeChoice.h"
@@ -63,6 +69,9 @@ class Robot {
   bool CanUseAbility() const;
   void RemoveStatus(const std::string& name);
   void ApplyDamage(int damage);
+  void Serialize(std::ostream& out) const;
+
+  static std::unique_ptr<Robot> Deserialize(std::istream& in);
 
  private:
   void CheckRankUp();

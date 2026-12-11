@@ -21,7 +21,7 @@ class Ability {
   virtual bool UseAbility(Robot& user, Map& map,
                           const AbilityTarget& target = {}) = 0;
 
-  virtual void UpgradeAbility() = 0;
+  virtual bool UpgradeAbility() = 0;
 
   virtual int GetId() const = 0;
   virtual std::string GetName() const = 0;

@@ -7,11 +7,13 @@
 InputConfig::InputConfig() { SetDefaults(); }
 
 void InputConfig::SetDefaults() {
-  bindings_ = {
-      {"move_up", 'w'},         {"move_down", 's'}, {"move_left", 'a'},
-      {"move_right", 'd'},      {"ability_1", '1'}, {"ability_2", '2'},
-      {"ability_3", '3'},       {"ability_4", '4'}, {"learn_ability", 'l'},
-      {"upgrade_ability", 'u'}, {"exit", 'q'}};
+  bindings_ = {{"move_up", 'w'},       {"move_down", 's'},
+               {"move_left", 'a'},     {"move_right", 'd'},
+               {"ability_1", '1'},     {"ability_2", '2'},
+               {"ability_3", '3'},     {"ability_4", '4'},
+               {"learn_ability", 'l'}, {"upgrade_ability", 'u'},
+               {"save", 'p'},          {"load", 'o'},
+               {"exit", 'q'}};
 }
 
 char InputConfig::GetKey(const std::string& action) const {

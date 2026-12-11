@@ -17,6 +17,7 @@ class BurningStatus : public Status {
   std::string GetName() const override { return "Burning"; }
   void Serialize(std::ostream& out) const override;
   void AddDuration(int turns) { turns_left_ += turns; }
+  void Stack() override;
 };
 
 #endif

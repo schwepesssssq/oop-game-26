@@ -4,7 +4,15 @@
 #include "Move.h"
 #include "UpgradeChoice.h"
 
-enum class CommandType { kNone, kMove, kUseAbility, kProcessUpgrade, kExit };
+enum class CommandType {
+  kNone,
+  kMove,
+  kUseAbility,
+  kProcessUpgrade,
+  kSave,
+  kLoad,
+  kExit
+};
 
 struct GameCommand {
   CommandType type = CommandType::kNone;

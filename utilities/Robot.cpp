@@ -1,16 +1,13 @@
 #include "Robot.h"
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
-#include "../abilities/AoEAttack.h"
-#include "../abilities/Healing.h"
-#include "../abilities/RangeAttack.h"
-#include "../abilities/Teleportation.h"
-#include "../statuses/BurningStatus.h"
-#include "../statuses/OverloadStatus.h"
-#include "../statuses/ShieldStatus.h"
-#include "../statuses/SlowStatus.h"
+#include "AbilityFactory.h"
+#include "StatusFactory.h"
 
 Robot::Robot(int max_health, int max_energy, int attack, int speed, Team team,
              int x, int y)
@@ -26,7 +23,7 @@ Robot::Robot(int max_health, int max_energy, int attack, int speed, Team team,
       rank_(1),
       position_x_(x),
       position_y_(y),
-      move_points_(speed),
+      move_points_(speed_),
       vision_radius_(5) {}
 
 Robot::Robot() : Robot(100, 100, 1, 1, Team::kEnemy, 0, 0) {}
@@ -61,8 +58,12 @@ bool Robot::Heal(int health_points) {
 }
 
 bool Robot::TakeDamage(int damage_points) {
-  if (damage_points <= 0) return false;
-  health_ = std::max(health_ - damage_points, 0);
+  if (damage_points <= 0 || health_ <= 0) {
+    return false;
+  }
+
+  ApplyDamage(damage_points);
+
   return true;
 }
 
@@ -73,8 +74,12 @@ bool Robot::RestoreEnergy(int energy_points) {
 }
 
 bool Robot::ConsumeEnergy(int energy_points) {
-  if (energy_points <= 0) return false;
-  energy_ = std::max(energy_ - energy_points, 0);
+  if (energy_points <= 0 || energy_points > energy_) {
+    return false;
+  }
+
+  energy_ -= energy_points;
+
   return true;
 }
 
@@ -92,7 +97,9 @@ bool Robot::IsEnemyWith(const Robot& other) const {
 }
 
 bool Robot::Interact(Robot& target) {
-  if (this == &target) return false;
+  if (this == &target || health_ <= 0 || target.GetHealth() <= 0) {
+    return false;
+  }
 
   if (IsEnemyWith(target)) {
     target.TakeDamage(attack_);
@@ -104,6 +111,7 @@ bool Robot::Interact(Robot& target) {
   } else {
     target.Heal(attack_);
   }
+
   return true;
 }
 
@@ -134,31 +142,9 @@ bool Robot::UseMovePoints(int points) {
 }
 
 bool Robot::AddAbility(int spell_id) {
-  for (int i = 0; i < inventory_.GetInventorySize(); ++i) {
-    if (inventory_.GetAbility(i)->GetId() == spell_id) {
-      return false;
-    }
-  }
+  AbilityFactory factory;
 
-  std::unique_ptr<Ability> ability = nullptr;
-  switch (spell_id) {
-    case 0:
-      ability = std::make_unique<AoEAttack>();
-      break;
-    case 1:
-      ability = std::make_unique<RangeAttack>();
-      break;
-    case 2:
-      ability = std::make_unique<Healing>();
-      break;
-    case 3:
-      ability = std::make_unique<Teleportation>();
-      break;
-    default:
-      return false;
-  }
-
-  return inventory_.AddAbility(std::move(ability));
+  return inventory_.AddAbility(factory.Create(spell_id));
 }
 
 bool Robot::UseAbility(int slot_index, Map& map, const AbilityTarget& target) {
@@ -183,8 +169,7 @@ bool Robot::UpgradeAbility(int slot_index) {
     return false;
   }
 
-  ability->UpgradeAbility();
-  return true;
+  return ability->UpgradeAbility();
 }
 
 bool Robot::ProcessUpgrade(UpgradeChoice choice, int selection) {
@@ -210,13 +195,10 @@ bool Robot::ProcessUpgrade(UpgradeChoice choice, int selection) {
       return false;
     }
 
-    Ability* ability = inventory_.GetAbility(selection);
-
-    if (ability == nullptr) {
+    if (!UpgradeAbility(selection)) {
       return false;
     }
 
-    ability->UpgradeAbility();
     pending_upgrades_--;
     return true;
   }
@@ -225,18 +207,17 @@ bool Robot::ProcessUpgrade(UpgradeChoice choice, int selection) {
 }
 
 void Robot::AddStatus(std::unique_ptr<Status> new_status) {
+  if (!new_status) {
+    return;
+  }
+
   for (auto& status : statuses_) {
     if (status->GetName() == new_status->GetName()) {
-      if (auto* slow = dynamic_cast<SlowStatus*>(status.get())) {
-        slow->AddSlow();
-      } else if (auto* burn = dynamic_cast<BurningStatus*>(status.get())) {
-        burn->AddDuration(2);
-      } else if (auto* shield = dynamic_cast<ShieldStatus*>(status.get())) {
-        shield->AddShield(10);
-      }
+      status->Stack();
       return;
     }
   }
+
   statuses_.push_back(std::move(new_status));
 }
 
@@ -274,12 +255,23 @@ void Robot::RemoveStatus(const std::string& name) {
 }
 
 void Robot::ApplyDamage(int damage) {
-  for (auto& s : statuses_) {
-    damage = s->ModifyDamage(damage);
+  if (damage <= 0 || health_ <= 0) {
+    return;
   }
-  if (damage > 0) {
-    health_ = std::max(health_ - damage, 0);
+
+  for (auto& status : statuses_) {
+    if (status->IsExpired()) {
+      continue;
+    }
+
+    damage = status->ModifyDamage(damage);
+
+    if (damage <= 0) {
+      return;
+    }
   }
+
+  health_ = std::max(health_ - damage, 0);
 }
 
 void Robot::PrepareForNextLevel() {
@@ -288,4 +280,135 @@ void Robot::PrepareForNextLevel() {
   statuses_.clear();
 
   ResetMovePoints();
+}
+
+void Robot::Serialize(std::ostream& out) const {
+  out << "ROBOT\n";
+
+  out << static_cast<int>(team_) << '\n';
+
+  out << max_health_ << ' ' << health_ << '\n';
+
+  out << max_energy_ << ' ' << energy_ << '\n';
+
+  out << attack_ << ' ' << speed_ << '\n';
+
+  out << current_experience_ << ' ' << experience_to_rank_up_ << ' ' << rank_
+      << '\n';
+
+  out << position_x_ << ' ' << position_y_ << '\n';
+
+  out << move_points_ << ' ' << vision_radius_ << '\n';
+
+  out << pending_upgrades_ << '\n';
+
+  inventory_.Serialize(out);
+
+  out << statuses_.size() << '\n';
+
+  for (const auto& status : statuses_) {
+    status->Serialize(out);
+  }
+
+  out << "END_ROBOT\n";
+}
+
+std::unique_ptr<Robot> Robot::Deserialize(std::istream& in) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "ROBOT") {
+    throw std::runtime_error("Expected ROBOT");
+  }
+
+  int team_id;
+  int max_health, health;
+  int max_energy, energy;
+  int attack, speed;
+  int experience, experience_threshold, rank;
+  int x, y;
+  int move_points, vision_radius;
+  int pending_upgrades;
+
+  if (!(in >> team_id >> max_health >> health >> max_energy >> energy >>
+        attack >> speed >> experience >> experience_threshold >> rank >> x >>
+        y >> move_points >> vision_radius >> pending_upgrades)) {
+    throw std::runtime_error("Failed to read robot data");
+  }
+
+  // Проверка команды
+  if (team_id != 0 && team_id != 1) {
+    throw std::runtime_error("Invalid robot team");
+  }
+
+  // Проверка здоровья и энергии
+  if (max_health <= 0 || health < 0 || health > max_health || max_energy <= 0 ||
+      energy < 0 || energy > max_energy) {
+    throw std::runtime_error("Invalid robot health or energy");
+  }
+
+  // Проверка характеристик
+  if (attack <= 0 || speed <= 0 || vision_radius <= 0 || move_points < 0 ||
+      move_points > speed) {
+    throw std::runtime_error("Invalid robot characteristics");
+  }
+
+  // Проверка опыта и ранга
+  if (rank <= 0 || experience < 0 || experience_threshold != 10LL * rank ||
+      experience / 10 + 1 != rank) {
+    throw std::runtime_error("Invalid robot experience or rank");
+  }
+
+  // Проверка улучшений
+  if (pending_upgrades < 0 || pending_upgrades > rank - 1) {
+    throw std::runtime_error("Invalid pending upgrades");
+  }
+
+  // Проверка координат
+  if (x < 0 || y < 0) {
+    throw std::runtime_error("Invalid robot position");
+  }
+
+  // Создание нового робота
+  auto robot = std::make_unique<Robot>(max_health, max_energy, attack, speed,
+                                       static_cast<Team>(team_id), x, y);
+
+  // Восстановление текущего состояния
+  robot->health_ = health;
+  robot->energy_ = energy;
+  robot->current_experience_ = experience;
+  robot->experience_to_rank_up_ = experience_threshold;
+  robot->rank_ = rank;
+  robot->move_points_ = move_points;
+  robot->vision_radius_ = vision_radius;
+  robot->pending_upgrades_ = pending_upgrades;
+
+  // Восстановление инвентаря
+  robot->inventory_.Deserialize(in);
+
+  // Восстановление статусов
+  int status_count;
+
+  if (!(in >> status_count) || status_count < 0 || status_count > 4) {
+    throw std::runtime_error("Invalid status count");
+  }
+
+  StatusFactory factory;
+
+  for (int i = 0; i < status_count; ++i) {
+    auto status = factory.Deserialize(in);
+
+    for (const auto& existing : robot->statuses_) {
+      if (existing->GetName() == status->GetName()) {
+        throw std::runtime_error("Duplicate robot status");
+      }
+    }
+
+    robot->statuses_.push_back(std::move(status));
+  }
+
+  if (!(in >> marker) || marker != "END_ROBOT") {
+    throw std::runtime_error("Expected END_ROBOT");
+  }
+
+  return robot;
 }

@@ -11,6 +11,7 @@ class OverloadStatus : public Status {
   bool IsExpired() const override { return false; }
   std::string GetName() const override { return "Overload"; }
   void Serialize(std::ostream& out) const override;
+  void Stack() override;
 };
 
 #endif

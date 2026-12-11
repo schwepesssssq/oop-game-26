@@ -5,13 +5,15 @@
 #include <string>
 #include <vector>
 
+#include "Difficulty.h"
 #include "Game.h"
 
 class FileLevelGenerator {
  public:
   explicit FileLevelGenerator(const std::string& directory = "levels");
 
-  std::unique_ptr<Game> Generate(int level_number);
+  std::unique_ptr<Game> Generate(int level_number,
+                                 Difficulty difficulty = Difficulty::kNormal);
 
  private:
   std::vector<std::string> ReadLayout(int level_number) const;

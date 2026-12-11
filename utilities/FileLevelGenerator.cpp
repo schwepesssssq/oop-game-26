@@ -137,13 +137,14 @@ void FileLevelGenerator::GenerateTerrain(
   }
 }
 
-std::unique_ptr<Game> FileLevelGenerator::Generate(int level_number) {
+std::unique_ptr<Game> FileLevelGenerator::Generate(int level_number,
+                                                   Difficulty difficulty) {
   auto layout = ReadLayout(level_number);
 
   int height = static_cast<int>(layout.size());
   int width = static_cast<int>(layout.front().size());
 
-  auto game = std::make_unique<Game>(width, height);
+  auto game = std::make_unique<Game>(width, height, difficulty);
 
   GenerateTerrain(game->GetMap(), layout);
 

@@ -1,7 +1,9 @@
 #ifndef CELL_H
 #define CELL_H
 
+#include <istream>
 #include <memory>
+#include <ostream>
 #include <vector>
 
 #include "../../statuses/Status.h"
@@ -28,6 +30,9 @@ class Cell {
   void AddTrapStatus(std::unique_ptr<Status> status);
   std::unique_ptr<Status> PopRandomTrapStatus();
   bool HasTraps() const { return !trap_statuses_.empty(); }
+  void Serialize(std::ostream& out) const;
+
+  static Cell Deserialize(std::istream& in);
 
  private:
   CellType type_;

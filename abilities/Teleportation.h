@@ -15,7 +15,7 @@ class Teleportation : public Ability {
 
   bool UseAbility(Robot& user, Map& map, const AbilityTarget& target) override;
 
-  void UpgradeAbility() override;
+  bool UpgradeAbility() override;
 
   int GetId() const override { return 3; }
   std::string GetName() const override { return "Teleportation"; }

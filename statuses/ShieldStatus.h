@@ -16,6 +16,7 @@ class ShieldStatus : public Status {
   std::string GetName() const override { return "Shield"; }
 
   void AddShield(int amount) { shield_amount_ += amount; }
+  void Stack() override;
 };
 
 #endif

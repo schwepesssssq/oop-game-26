@@ -11,9 +11,15 @@ enum class Direction {
   kRight,
 };
 
+enum class MoveResult {
+  kBlocked,
+  kMoved,
+  kInteracted,
+};
+
 class Move {
  public:
-  static bool TryToMove(Robot& robot, Direction direction, Map& map);
+  MoveResult TryToMove(Robot& robot, Direction direction, Map& map) const;
 };
 
 #endif

@@ -13,7 +13,7 @@ class Healing : public Ability {
  public:
   explicit Healing(int healing_points = 25);
   bool UseAbility(Robot& user, Map& map, const AbilityTarget& target) override;
-  void UpgradeAbility() override;
+  bool UpgradeAbility() override;
 
   int GetId() const override { return 2; }
   std::string GetName() const override { return "Healing"; }

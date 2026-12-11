@@ -2,9 +2,11 @@
 
 #include "Robot.h"
 
-void OverloadStatus::OnTurnStart(Robot& target) {}
-void OverloadStatus::OnTurnEnd(Robot& target) {}
+void OverloadStatus::OnTurnStart(Robot&) {}
+void OverloadStatus::OnTurnEnd(Robot&) {}
 
 void OverloadStatus::Serialize(std::ostream& out) const {
   out << GetName() << '\n';
 }
+
+void OverloadStatus::Stack() {}

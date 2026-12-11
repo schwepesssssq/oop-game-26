@@ -34,7 +34,10 @@ bool RangeAttack::UseAbility(Robot& user, Map& map,
   return false;
 }
 
-void RangeAttack::UpgradeAbility() { damage_ += damage_increase_bonus_; }
+bool RangeAttack::UpgradeAbility() {
+  damage_ += damage_increase_bonus_;
+  return true;
+}
 
 void RangeAttack::Serialize(std::ostream& out) const {
   out << GetId() << ' ' << range_ << ' ' << damage_ << '\n';

@@ -1,24 +1,38 @@
 #ifndef GAME_SESSION_H
 #define GAME_SESSION_H
 
+#include <istream>
 #include <limits>
 #include <memory>
+#include <ostream>
 #include <stdexcept>
+#include <string>
+#include <type_traits>
 #include <utility>
 
+#include "Difficulty.h"
+#include "FileLevelGenerator.h"
 #include "Game.h"
+#include "GameMode.h"
+#include "RandomLevelGenerator.h"
 
 template <typename Generator, int LevelCount>
 class GameSession {
  public:
   static_assert(LevelCount >= 0, "Level count cannot be negative");
 
-  GameSession() = default;
+  explicit GameSession(Difficulty difficulty = Difficulty::kNormal)
+      : difficulty_(difficulty) {}
+
+  Difficulty GetDifficulty() const;
 
   void StartNewGame();
 
   bool AdvanceLevel();
-
+  GameMode GetMode() const;
+  std::string GetModeName() const;
+  void Serialize(std::ostream& out) const;
+  void Deserialize(std::istream& in);
   bool IsCompleted() const;
   bool IsLost() const;
   bool IsInfinite() const;
@@ -30,6 +44,7 @@ class GameSession {
   const Game& GetGame() const;
 
  private:
+  Difficulty difficulty_;
   Generator generator_;
 
   std::unique_ptr<Game> current_game_;
@@ -39,7 +54,11 @@ class GameSession {
 
 template <typename Generator, int LevelCount>
 void GameSession<Generator, LevelCount>::StartNewGame() {
-  auto new_game = generator_.Generate(1);
+  auto new_game = generator_.Generate(1, difficulty_);
+
+  if (!new_game) {
+    throw std::runtime_error("Failed to generate level");
+  }
 
   current_game_ = std::move(new_game);
   current_level_ = 1;
@@ -65,20 +84,17 @@ bool GameSession<Generator, LevelCount>::AdvanceLevel() {
 
   int next_level = current_level_ + 1;
 
-  auto next_game = generator_.Generate(next_level);
+  auto next_game = generator_.Generate(next_level, difficulty_);
 
-  auto player = current_game_->ExtractPlayer();
-
-  if (!player) {
-    throw std::runtime_error("Failed to extract player");
+  if (!next_game) {
+    throw std::runtime_error("Failed to generate level");
   }
 
-  if (!next_game->ReplacePlayer(player)) {
+  if (!current_game_->TransferPlayerTo(*next_game)) {
     throw std::runtime_error("Failed to transfer player");
   }
 
   current_game_ = std::move(next_game);
-
   current_level_ = next_level;
 
   return true;
@@ -130,6 +146,103 @@ const Game& GameSession<Generator, LevelCount>::GetGame() const {
   }
 
   return *current_game_;
+}
+
+template <typename Generator, int LevelCount>
+GameMode GameSession<Generator, LevelCount>::GetMode() const {
+  if constexpr (std::is_same_v<Generator, FileLevelGenerator>) {
+    return GameMode::kFixed;
+  } else {
+    static_assert(std::is_same_v<Generator, RandomLevelGenerator>,
+                  "Unsupported level generator");
+
+    if constexpr (LevelCount == 0) {
+      return GameMode::kInfinite;
+    } else {
+      return GameMode::kRandom;
+    }
+  }
+}
+
+template <typename Generator, int LevelCount>
+std::string GameSession<Generator, LevelCount>::GetModeName() const {
+  switch (GetMode()) {
+    case GameMode::kFixed:
+      return "FIXED";
+
+    case GameMode::kRandom:
+      return "RANDOM";
+
+    case GameMode::kInfinite:
+      return "INFINITE";
+  }
+
+  throw std::logic_error("Unknown game mode");
+}
+
+template <typename Generator, int LevelCount>
+void GameSession<Generator, LevelCount>::Serialize(std::ostream& out) const {
+  if (!current_game_) {
+    throw std::logic_error("Game has not been started");
+  }
+
+  out << "SESSION\n";
+
+  out << GetModeName() << ' ' << current_level_ << ' ' << LevelCount << '\n';
+
+  current_game_->Serialize(out);
+
+  out << "END_SESSION\n";
+}
+
+template <typename Generator, int LevelCount>
+void GameSession<Generator, LevelCount>::Deserialize(std::istream& in) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "SESSION") {
+    throw std::runtime_error("Expected SESSION");
+  }
+
+  std::string mode;
+  int current_level;
+  int level_count;
+
+  if (!(in >> mode >> current_level >> level_count)) {
+    throw std::runtime_error("Failed to read session data");
+  }
+
+  if (mode != GetModeName()) {
+    throw std::runtime_error("Game mode mismatch");
+  }
+
+  if (level_count != LevelCount) {
+    throw std::runtime_error("Level count mismatch");
+  }
+
+  if (current_level < 1) {
+    throw std::runtime_error("Invalid current level");
+  }
+
+  if constexpr (LevelCount > 0) {
+    if (current_level > LevelCount) {
+      throw std::runtime_error("Current level exceeds level count");
+    }
+  }
+
+  auto loaded_game = Game::Deserialize(in);
+
+  if (!(in >> marker) || marker != "END_SESSION") {
+    throw std::runtime_error("Expected END_SESSION");
+  }
+
+  difficulty_ = loaded_game->GetDifficulty();
+  current_game_ = std::move(loaded_game);
+  current_level_ = current_level;
+}
+
+template <typename Generator, int LevelCount>
+Difficulty GameSession<Generator, LevelCount>::GetDifficulty() const {
+  return difficulty_;
 }
 
 #endif

@@ -14,7 +14,7 @@ class AoEAttack : public Ability {
  public:
   explicit AoEAttack(int radius = 1, int damage = 25);
   bool UseAbility(Robot& user, Map& map, const AbilityTarget& target) override;
-  void UpgradeAbility() override;
+  bool UpgradeAbility() override;
 
   int GetId() const override { return 0; }
   std::string GetName() const override { return "AoE Attack"; }
