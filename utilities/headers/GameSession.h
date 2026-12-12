@@ -5,15 +5,19 @@
 #include <limits>
 #include <memory>
 #include <ostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
 
 #include "Difficulty.h"
+#include "DifficultySettings.h"
 #include "FileLevelGenerator.h"
 #include "Game.h"
 #include "GameMode.h"
+#include "GameModifiers.h"
+#include "ILogger.h"
 #include "RandomLevelGenerator.h"
 
 template <typename Generator, int LevelCount>
@@ -26,13 +30,15 @@ class GameSession {
 
   Difficulty GetDifficulty() const;
 
+  void SetLogger(const ILogger* logger);
+  const ILogger* GetLogger() const;
   void StartNewGame();
-
+  const GameModifiers& GetModifiers() const;
   bool AdvanceLevel();
   GameMode GetMode() const;
   std::string GetModeName() const;
   void Serialize(std::ostream& out) const;
-  void Deserialize(std::istream& in);
+  void Deserialize(std::istream& in, int version = 4);
   bool IsCompleted() const;
   bool IsLost() const;
   bool IsInfinite() const;
@@ -46,9 +52,9 @@ class GameSession {
  private:
   Difficulty difficulty_;
   Generator generator_;
-
+  const ILogger* logger_ = nullptr;
   std::unique_ptr<Game> current_game_;
-
+  std::mt19937 modifier_generator_{std::random_device{}()};
   int current_level_ = 0;
 };
 
@@ -60,8 +66,29 @@ void GameSession<Generator, LevelCount>::StartNewGame() {
     throw std::runtime_error("Failed to generate level");
   }
 
+  new_game->SetLogger(logger_);
+
+  DifficultySettings settings(difficulty_);
+
+  GameModifiers modifiers;
+
+  modifiers.GenerateRandom(settings.GetModifierCount(), modifier_generator_);
+
+  new_game->SetModifiers(modifiers);
+
   current_game_ = std::move(new_game);
   current_level_ = 1;
+
+  if (logger_) {
+    if (modifiers.GetCount() == 0) {
+      logger_->Log(LogLevel::kGameInfo, "Active modifiers: None");
+    } else {
+      for (GameModifier modifier : modifiers.GetModifiers()) {
+        logger_->Log(LogLevel::kGameInfo,
+                     "Active modifier: " + modifiers.GetModifierName(modifier));
+      }
+    }
+  }
 }
 
 template <typename Generator, int LevelCount>
@@ -89,6 +116,10 @@ bool GameSession<Generator, LevelCount>::AdvanceLevel() {
   if (!next_game) {
     throw std::runtime_error("Failed to generate level");
   }
+
+  next_game->SetLogger(logger_);
+
+  next_game->SetModifiers(current_game_->GetModifiers());
 
   if (!current_game_->TransferPlayerTo(*next_game)) {
     throw std::runtime_error("Failed to transfer player");
@@ -196,7 +227,8 @@ void GameSession<Generator, LevelCount>::Serialize(std::ostream& out) const {
 }
 
 template <typename Generator, int LevelCount>
-void GameSession<Generator, LevelCount>::Deserialize(std::istream& in) {
+void GameSession<Generator, LevelCount>::Deserialize(std::istream& in,
+                                                     int version) {
   std::string marker;
 
   if (!(in >> marker) || marker != "SESSION") {
@@ -229,11 +261,13 @@ void GameSession<Generator, LevelCount>::Deserialize(std::istream& in) {
     }
   }
 
-  auto loaded_game = Game::Deserialize(in);
+  auto loaded_game = Game::Deserialize(in, version);
 
   if (!(in >> marker) || marker != "END_SESSION") {
     throw std::runtime_error("Expected END_SESSION");
   }
+
+  loaded_game->SetLogger(logger_);
 
   difficulty_ = loaded_game->GetDifficulty();
   current_game_ = std::move(loaded_game);
@@ -243,6 +277,25 @@ void GameSession<Generator, LevelCount>::Deserialize(std::istream& in) {
 template <typename Generator, int LevelCount>
 Difficulty GameSession<Generator, LevelCount>::GetDifficulty() const {
   return difficulty_;
+}
+
+template <typename Generator, int LevelCount>
+const GameModifiers& GameSession<Generator, LevelCount>::GetModifiers() const {
+  return GetGame().GetModifiers();
+}
+
+template <typename Generator, int LevelCount>
+void GameSession<Generator, LevelCount>::SetLogger(const ILogger* logger) {
+  logger_ = logger;
+
+  if (current_game_) {
+    current_game_->SetLogger(logger_);
+  }
+}
+
+template <typename Generator, int LevelCount>
+const ILogger* GameSession<Generator, LevelCount>::GetLogger() const {
+  return logger_;
 }
 
 #endif

@@ -23,10 +23,11 @@ class SaveSystem {
   GameMode ReadMode(const std::string& filename) const;
 
  private:
-  static constexpr int kSaveVersion = 2;
+  static constexpr int kSaveVersion = 4;
+  static constexpr int kMinSupportedVersion = 2;
 
   void WriteHeader(std::ostream& out) const;
-  void ReadHeader(std::istream& in) const;
+  int ReadHeader(std::istream& in) const;
 
   void WriteFileAtomically(const std::string& filename,
                            const std::string& data) const;
@@ -56,11 +57,12 @@ void SaveSystem::Load(GameSession<Generator, LevelCount>& session,
     throw std::runtime_error("Failed to open save file");
   }
 
-  ReadHeader(file);
+  int version = ReadHeader(file);
 
   GameSession<Generator, LevelCount> temporary;
+  temporary.SetLogger(session.GetLogger());
 
-  temporary.Deserialize(file);
+  temporary.Deserialize(file, version);
 
   file >> std::ws;
 

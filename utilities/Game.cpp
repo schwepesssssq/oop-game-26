@@ -7,9 +7,11 @@
 #include <utility>
 
 #include "Cell.h"
+#include "ILogger.h"
 #include "Move.h"
 #include "Robot.h"
 #include "RobotFactory.h"
+#include "StatusFactory.h"
 
 Game::Game(int map_width, int map_height, Difficulty difficulty)
     : difficulty_settings_(difficulty),
@@ -43,6 +45,8 @@ bool Game::AddPlayerRobot(int x, int y) {
 
   auto player = std::make_unique<Robot>(100, 100, 15, 2, Team::kPlayer, x, y);
 
+  player->SetLogger(logger_);
+
   Robot* player_ptr = player.get();
 
   map_.AddRobot(std::move(player));
@@ -64,6 +68,8 @@ bool Game::AddEnemyRobot(int x, int y) {
 
   auto enemy =
       std::make_unique<Robot>(health, 100, attack, 2, Team::kEnemy, x, y);
+
+  enemy->SetLogger(logger_);
 
   int random_spell = 2 + (std::rand() % 2);
 
@@ -179,6 +185,9 @@ void Game::EndMove() {
   CleanupDeadRobots();
   CheckGameState();
 
+  ability_used_this_turn_ = false;
+  turn_started_ = false;
+
   ++moves_count_;
 }
 
@@ -240,16 +249,16 @@ void Game::CleanupDeadRobots() {
   std::vector<Robot*> dead_robots;
 
   for (Robot* robot : map_.GetRobots()) {
-    if (robot == player_) {
-      continue;
-    }
-
-    if (robot->GetHealth() <= 0) {
+    if (robot != player_ && robot->GetHealth() <= 0) {
       dead_robots.push_back(robot);
     }
   }
 
   for (Robot* robot : dead_robots) {
+    Log(LogLevel::kGameInfo, "Enemy at (" + std::to_string(robot->GetPosX()) +
+                                 ", " + std::to_string(robot->GetPosY()) +
+                                 ") destroyed");
+
     map_.DeleteRobot(robot);
   }
 }
@@ -271,14 +280,48 @@ bool Game::AddAbilityToPlayer(int ability_id) {
 }
 
 bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
-  if (state_ != GameState::kInProgress || !player_ ||
-      player_->GetHealth() <= 0) {
+  if (state_ != GameState::kInProgress) {
+    Log(LogLevel::kGameError, "Player cannot use ability: game is finished");
+    return false;
+  }
+
+  if (!player_) {
+    Log(LogLevel::kGameError, "Cannot use ability: player not found");
+    return false;
+  }
+
+  if (player_->GetHealth() <= 0) {
+    Log(LogLevel::kGameError, "Player cannot use ability: robot is dead");
+    return false;
+  }
+
+  if (HasModifier(GameModifier::kRandomStatusPerTurn)) {
+    ProcessStartTurn();
+
+    if (player_->GetHealth() <= 0) {
+      Log(LogLevel::kGameError,
+          "Player cannot use ability: "
+          "robot died at the start of the turn");
+
+      CheckGameState();
+      return false;
+    }
+  }
+
+  if (HasModifier(GameModifier::kSingleAbilityPerTurn) &&
+      ability_used_this_turn_) {
+    Log(LogLevel::kGameError,
+        "Player cannot use ability: "
+        "only one ability per turn is allowed");
+
     return false;
   }
 
   bool success = player_->UseAbility(slot_index, map_, target);
 
   if (success) {
+    ability_used_this_turn_ = true;
+
     CleanupDeadRobots();
 
     map_.UpdateVisibility(player_->GetPosX(), player_->GetPosY(),
@@ -291,7 +334,15 @@ bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
 }
 
 bool Game::PlayerProcessUpgrade(UpgradeChoice choice, int selection) {
-  if (player_ == nullptr) {
+  if (!player_) {
+    Log(LogLevel::kGameError, "Cannot process upgrade: player not found");
+    return false;
+  }
+
+  if (HasModifier(GameModifier::kDisableAbilityUpgrade) &&
+      choice == UpgradeChoice::kUpgradeAbility) {
+    Log(LogLevel::kGameError,
+        "Player cannot upgrade ability: disabled by modifier");
     return false;
   }
 
@@ -299,9 +350,22 @@ bool Game::PlayerProcessUpgrade(UpgradeChoice choice, int selection) {
 }
 
 void Game::ProcessStartTurn() {
-  if (player_ && player_->GetHealth() > 0) {
-    player_->ProcessStatusesStart();
+  if (state_ != GameState::kInProgress || !player_ ||
+      player_->GetHealth() <= 0) {
+    return;
   }
+
+  if (HasModifier(GameModifier::kRandomStatusPerTurn)) {
+    if (turn_started_) {
+      return;
+    }
+
+    ApplyRandomStatus();
+
+    turn_started_ = true;
+  }
+
+  player_->ProcessStatusesStart();
 }
 
 const Map& Game::GetMap() const { return map_; }
@@ -317,6 +381,8 @@ std::unique_ptr<Robot> Game::ExtractPlayer() {
   auto extracted_player = map_.ExtractRobot(player_);
 
   if (extracted_player) {
+    extracted_player->SetLogger(nullptr);
+
     player_ = nullptr;
   }
 
@@ -347,10 +413,13 @@ bool Game::ReplacePlayer(std::unique_ptr<Robot>& player) {
 
   player_ = new_player;
 
+  player_->SetLogger(logger_);
+
   player.reset();
 
   player_->SetPosition(spawn_x, spawn_y);
-  player_->PrepareForNextLevel();
+  player_->PrepareForNextLevel(
+      HasModifier(GameModifier::kKeepStatusesBetweenLevels));
 
   map_.UpdateVisibility(spawn_x, spawn_y, player_->GetVisionRadius());
 
@@ -363,12 +432,25 @@ void Game::Serialize(std::ostream& out) const {
   out << static_cast<int>(state_) << ' ' << moves_count_ << ' '
       << static_cast<int>(GetDifficulty()) << '\n';
 
+  out << "MODIFIERS\n";
+
+  modifiers_.Serialize(out);
+
+  out << (ability_used_this_turn_ ? 1 : 0) << ' ' << (turn_started_ ? 1 : 0)
+      << '\n';
+
+  out << "END_MODIFIERS\n";
+
   map_.Serialize(out);
 
   out << "END_GAME\n";
 }
 
-std::unique_ptr<Game> Game::Deserialize(std::istream& in) {
+std::unique_ptr<Game> Game::Deserialize(std::istream& in, int version) {
+  if (version < 2 || version > 4) {
+    throw std::runtime_error("Unsupported game version");
+  }
+
   std::string marker;
 
   if (!(in >> marker) || marker != "GAME") {
@@ -398,6 +480,33 @@ std::unique_ptr<Game> Game::Deserialize(std::istream& in) {
 
   Difficulty difficulty = static_cast<Difficulty>(difficulty_id);
 
+  GameModifiers modifiers;
+
+  int ability_used = 0;
+  int turn_started = 0;
+
+  if (version >= 3) {
+    if (!(in >> marker) || marker != "MODIFIERS") {
+      throw std::runtime_error("Expected MODIFIERS");
+    }
+
+    modifiers.Deserialize(in);
+
+    if (!(in >> ability_used) || (ability_used != 0 && ability_used != 1)) {
+      throw std::runtime_error("Invalid ability usage flag");
+    }
+
+    if (version >= 4) {
+      if (!(in >> turn_started) || (turn_started != 0 && turn_started != 1)) {
+        throw std::runtime_error("Invalid turn started flag");
+      }
+    }
+
+    if (!(in >> marker) || marker != "END_MODIFIERS") {
+      throw std::runtime_error("Expected END_MODIFIERS");
+    }
+  }
+
   Map map = Map::Deserialize(in);
 
   if (!(in >> marker) || marker != "END_GAME") {
@@ -408,6 +517,11 @@ std::unique_ptr<Game> Game::Deserialize(std::istream& in) {
 
   game->state_ = static_cast<GameState>(state_id);
   game->moves_count_ = moves_count;
+
+  game->SetModifiers(modifiers);
+
+  game->ability_used_this_turn_ = (ability_used == 1);
+  game->turn_started_ = (turn_started == 1);
 
   return game;
 }
@@ -444,10 +558,15 @@ bool Game::TransferPlayerTo(Game& next_game) {
 
   std::swap(player_, next_game.player_);
 
+  player_->SetLogger(logger_);
+
+  next_game.player_->SetLogger(next_game.logger_);
+
   player_->SetPosition(old_x, old_y);
 
   next_game.player_->SetPosition(spawn_x, spawn_y);
-  next_game.player_->PrepareForNextLevel();
+  next_game.player_->PrepareForNextLevel(
+      next_game.HasModifier(GameModifier::kKeepStatusesBetweenLevels));
 
   next_game.map_.UpdateVisibility(spawn_x, spawn_y,
                                   next_game.player_->GetVisionRadius());
@@ -457,4 +576,58 @@ bool Game::TransferPlayerTo(Game& next_game) {
 
 Difficulty Game::GetDifficulty() const {
   return difficulty_settings_.GetDifficulty();
+}
+
+void Game::SetModifiers(const GameModifiers& modifiers) {
+  modifiers_ = modifiers;
+}
+
+const GameModifiers& Game::GetModifiers() const { return modifiers_; }
+
+bool Game::HasModifier(GameModifier modifier) const {
+  return modifiers_.HasModifier(modifier);
+}
+
+bool Game::IsAbilityUsedThisTurn() const { return ability_used_this_turn_; }
+
+void Game::ApplyRandomStatus() {
+  if (!player_ || player_->GetHealth() <= 0) {
+    return;
+  }
+
+  if (!HasModifier(GameModifier::kRandomStatusPerTurn)) {
+    return;
+  }
+
+  StatusFactory factory;
+
+  auto status = factory.CreateRandom(status_generator_);
+
+  std::string status_name = status->GetName();
+
+  player_->AddStatus(std::move(status));
+
+  Log(LogLevel::kGameInfo, "Turn " + std::to_string(moves_count_) +
+                               ": Player received random status " +
+                               status_name);
+}
+
+bool Game::IsTurnStarted() const { return turn_started_; }
+
+void Game::SetLogger(const ILogger* logger) {
+  logger_ = logger;
+
+  move_.SetLogger(logger_);
+
+  for (Robot* robot : map_.GetRobots()) {
+    robot->SetLogger(logger_);
+  }
+}
+
+const ILogger* Game::GetLogger() const { return logger_; }
+
+void Game::Log(LogLevel level, const std::string& message) const {
+  if (logger_) {
+    logger_->Log(level, message);
+  }
 }

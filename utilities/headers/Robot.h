@@ -8,6 +8,7 @@
 
 #include "../../Inventory.h"
 #include "../../statuses/Status.h"
+#include "LogLevel.h"
 #include "UpgradeChoice.h"
 
 enum class Team {
@@ -16,6 +17,8 @@ enum class Team {
 };
 
 class Map;
+class Map;
+class ILogger;
 
 class Robot {
  public:
@@ -38,7 +41,8 @@ class Robot {
   int GetVisionRadius() const;
   int GetPendingUpgrades() const;
   Inventory& GetInventory() { return inventory_; }
-
+  void SetLogger(const ILogger* logger);
+  const ILogger* GetLogger() const;
   bool TakeDamage(int damage_points);
   bool Heal(int health_points);
   bool RestoreEnergy(int energy_points);
@@ -52,7 +56,7 @@ class Robot {
   bool IsEnemyWith(const Robot& other) const;
 
   bool Interact(Robot& target);
-  void PrepareForNextLevel();
+  void PrepareForNextLevel(bool keep_statuses = false);
   int GetMovePoints() const;
   void ResetMovePoints();
   bool UseMovePoints(int amount);
@@ -93,6 +97,11 @@ class Robot {
   int vision_radius_;
   Inventory inventory_;
   int pending_upgrades_ = 0;
+  const ILogger* logger_ = nullptr;
+
+  void Log(LogLevel level, const std::string& message) const;
+
+  std::string GetRobotName() const;
 };
 
 #endif

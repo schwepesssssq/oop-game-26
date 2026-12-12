@@ -8,7 +8,7 @@ void SaveSystem::WriteHeader(std::ostream& out) const {
   out << kSaveVersion << '\n';
 }
 
-void SaveSystem::ReadHeader(std::istream& in) const {
+int SaveSystem::ReadHeader(std::istream& in) const {
   std::string marker;
   int version;
 
@@ -16,9 +16,12 @@ void SaveSystem::ReadHeader(std::istream& in) const {
     throw std::runtime_error("Invalid save file format");
   }
 
-  if (!(in >> version) || version != kSaveVersion) {
+  if (!(in >> version) || version < kMinSupportedVersion ||
+      version > kSaveVersion) {
     throw std::runtime_error("Unsupported save version");
   }
+
+  return version;
 }
 
 void SaveSystem::WriteFileAtomically(const std::string& filename,

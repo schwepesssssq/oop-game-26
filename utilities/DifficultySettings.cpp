@@ -12,6 +12,7 @@ DifficultySettings::DifficultySettings(Difficulty difficulty)
       enemy_attack_multiplier_ = 0.75;
       factory_interval_multiplier_ = 1.5;
       energy_regen_ = 10;
+      modifier_count_ = 0;
       break;
 
     case Difficulty::kNormal:
@@ -22,6 +23,7 @@ DifficultySettings::DifficultySettings(Difficulty difficulty)
       enemy_attack_multiplier_ = 1.5;
       factory_interval_multiplier_ = 0.75;
       energy_regen_ = 3;
+      modifier_count_ = 2;
       break;
 
     default:
@@ -47,3 +49,5 @@ int DifficultySettings::ModifyFactoryInterval(int interval) const {
 }
 
 int DifficultySettings::GetEnergyRegen() const { return energy_regen_; }
+
+int DifficultySettings::GetModifierCount() const { return modifier_count_; }

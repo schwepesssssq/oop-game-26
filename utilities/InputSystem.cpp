@@ -87,6 +87,9 @@ GameCommand InputSystem::ParseInput(const std::string& input) {
 
     } else if (key == config_.GetKey("exit")) {
       command.type = CommandType::kExit;
+
+    } else if (key == config_.GetKey("switch_visual_mode")) {
+      command.type = CommandType::kSwitchVisualMode;
     }
 
     return command;

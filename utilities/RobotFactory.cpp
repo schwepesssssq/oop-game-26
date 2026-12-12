@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Game.h"
+#include "ILogger.h"
 
 RobotFactory::RobotFactory(int x, int y, int spawn_interval)
     : top_left_x_(x),
@@ -22,6 +23,11 @@ bool RobotFactory::UpdateAndTrySpawn(Game& game) {
   move_count_ = 0;
 
   const Map& map = game.GetMap();
+  const ILogger* logger = game.GetLogger();
+
+  std::string factory_name = "Factory at (" + std::to_string(top_left_x_) +
+                             ", " + std::to_string(top_left_y_) + ")";
+
   std::vector<std::pair<int, int>> free_cells;
 
   for (int x = top_left_x_ - 1; x <= top_left_x_ + 2; ++x) {
@@ -38,11 +44,32 @@ bool RobotFactory::UpdateAndTrySpawn(Game& game) {
   }
 
   if (free_cells.empty()) {
+    if (logger) {
+      logger->Log(LogLevel::kGameError,
+                  factory_name + " cannot spawn: no free cells");
+    }
+
     return false;
   }
 
   auto [spawn_x, spawn_y] = free_cells.front();
-  return game.AddEnemyRobot(spawn_x, spawn_y);
+
+  bool success = game.AddEnemyRobot(spawn_x, spawn_y);
+
+  if (logger) {
+    std::string position =
+        "(" + std::to_string(spawn_x) + ", " + std::to_string(spawn_y) + ")";
+
+    if (success) {
+      logger->Log(LogLevel::kGameInfo,
+                  factory_name + " spawned Enemy at " + position);
+    } else {
+      logger->Log(LogLevel::kGameError,
+                  factory_name + " failed to spawn Enemy at " + position);
+    }
+  }
+
+  return success;
 }
 
 int RobotFactory::GetPosX() const { return top_left_x_; }

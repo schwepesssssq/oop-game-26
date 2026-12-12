@@ -14,6 +14,7 @@ class DifficultySettings {
   int ModifyFactoryInterval(int interval) const;
 
   int GetEnergyRegen() const;
+  int GetModifierCount() const;
 
  private:
   Difficulty difficulty_;
@@ -23,6 +24,7 @@ class DifficultySettings {
   double factory_interval_multiplier_ = 1.0;
 
   int energy_regen_ = 5;
+  int modifier_count_ = 1;
 };
 
 #endif

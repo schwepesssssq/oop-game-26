@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AbilityFactory.h"
+#include "ILogger.h"
 #include "StatusFactory.h"
 
 Robot::Robot(int max_health, int max_energy, int attack, int speed, Team team,
@@ -84,11 +85,21 @@ bool Robot::ConsumeEnergy(int energy_points) {
 }
 
 bool Robot::AddExperience(int experience_points) {
-  if (experience_points <= 0) return false;
+  if (experience_points <= 0) {
+    return false;
+  }
+
   current_experience_ += experience_points;
+
+  Log(LogLevel::kGameInfo,
+      GetRobotName() + " gained " + std::to_string(experience_points) +
+          " experience. Total: " + std::to_string(current_experience_));
+
   CheckRankUp();
+
   return true;
 }
+
 bool Robot::IsEnemyWith(const Robot& other) const {
   if (team_ != other.GetTeam()) {
     return true;
@@ -117,16 +128,31 @@ bool Robot::Interact(Robot& target) {
 
 void Robot::CheckRankUp() {
   while (current_experience_ >= experience_to_rank_up_) {
+    int old_rank = rank_;
+
     ++rank_;
 
     max_health_ += 10;
     health_ = max_health_;
+
     max_energy_ += 10;
     energy_ = max_energy_;
+
     attack_ += 1;
 
     experience_to_rank_up_ += 10;
     pending_upgrades_++;
+
+    Log(LogLevel::kGameInfo, GetRobotName() + " rank increased from " +
+                                 std::to_string(old_rank) + " to " +
+                                 std::to_string(rank_));
+
+    Log(LogLevel::kGameInfo,
+        GetRobotName() + " characteristics updated: " + "max health = " +
+            std::to_string(max_health_) +
+            ", max energy = " + std::to_string(max_energy_) +
+            ", attack = " + std::to_string(attack_) +
+            ", pending upgrades = " + std::to_string(pending_upgrades_));
   }
 }
 
@@ -149,6 +175,9 @@ bool Robot::AddAbility(int spell_id) {
 
 bool Robot::UseAbility(int slot_index, Map& map, const AbilityTarget& target) {
   if (!CanUseAbility()) {
+    Log(LogLevel::kGameError,
+        GetRobotName() + " cannot use ability: Overload status");
+
     RemoveStatus("Overload");
     return false;
   }
@@ -156,6 +185,9 @@ bool Robot::UseAbility(int slot_index, Map& map, const AbilityTarget& target) {
   Ability* ability = inventory_.GetAbility(slot_index);
 
   if (ability == nullptr) {
+    Log(LogLevel::kGameError,
+        GetRobotName() + " cannot use ability: invalid slot");
+
     return false;
   }
 
@@ -174,34 +206,75 @@ bool Robot::UpgradeAbility(int slot_index) {
 
 bool Robot::ProcessUpgrade(UpgradeChoice choice, int selection) {
   if (pending_upgrades_ <= 0) {
+    Log(LogLevel::kGameError, GetRobotName() +
+                                  " cannot process upgrade: "
+                                  "no pending upgrades");
+
     return false;
   }
 
   if (choice == UpgradeChoice::kLearnAbility) {
     if (inventory_.GetInventorySize() >= inventory_.GetInventoryLimit()) {
+      Log(LogLevel::kGameError, GetRobotName() +
+                                    " cannot learn ability: "
+                                    "inventory is full");
+
       return false;
     }
 
     if (!AddAbility(selection)) {
+      Log(LogLevel::kGameError, GetRobotName() +
+                                    " cannot learn ability with ID " +
+                                    std::to_string(selection));
+
       return false;
     }
 
     pending_upgrades_--;
+
+    const Ability* ability =
+        inventory_.GetAbility(inventory_.GetInventorySize() - 1);
+
+    if (ability) {
+      Log(LogLevel::kGameInfo,
+          GetRobotName() + " learned ability: " + ability->GetName());
+    }
+
     return true;
   }
 
   if (choice == UpgradeChoice::kUpgradeAbility) {
     if (selection < 0 || selection >= inventory_.GetInventorySize()) {
+      Log(LogLevel::kGameError, GetRobotName() +
+                                    " cannot upgrade ability: "
+                                    "invalid slot");
+
       return false;
     }
 
     if (!UpgradeAbility(selection)) {
+      Log(LogLevel::kGameError, GetRobotName() +
+                                    " cannot upgrade ability in slot " +
+                                    std::to_string(selection + 1));
+
       return false;
     }
 
     pending_upgrades_--;
+
+    const Ability* ability = inventory_.GetAbility(selection);
+
+    if (ability) {
+      Log(LogLevel::kGameInfo,
+          GetRobotName() + " upgraded ability: " + ability->GetName());
+    }
+
     return true;
   }
+
+  Log(LogLevel::kGameError, GetRobotName() +
+                                " cannot process upgrade: "
+                                "invalid upgrade choice");
 
   return false;
 }
@@ -274,10 +347,22 @@ void Robot::ApplyDamage(int damage) {
   health_ = std::max(health_ - damage, 0);
 }
 
-void Robot::PrepareForNextLevel() {
+void Robot::PrepareForNextLevel(bool keep_statuses) {
   energy_ = max_energy_;
 
-  statuses_.clear();
+  if (!keep_statuses) {
+    int removed_count = static_cast<int>(statuses_.size());
+
+    statuses_.clear();
+
+    Log(LogLevel::kGameInfo, GetRobotName() +
+                                 " statuses cleared between levels: " +
+                                 std::to_string(removed_count));
+  } else {
+    Log(LogLevel::kGameInfo, GetRobotName() +
+                                 " statuses preserved between levels: " +
+                                 std::to_string(statuses_.size()));
+  }
 
   ResetMovePoints();
 }
@@ -411,4 +496,18 @@ std::unique_ptr<Robot> Robot::Deserialize(std::istream& in) {
   }
 
   return robot;
+}
+
+void Robot::SetLogger(const ILogger* logger) { logger_ = logger; }
+
+const ILogger* Robot::GetLogger() const { return logger_; }
+
+void Robot::Log(LogLevel level, const std::string& message) const {
+  if (logger_) {
+    logger_->Log(level, message);
+  }
+}
+
+std::string Robot::GetRobotName() const {
+  return team_ == Team::kPlayer ? "Player" : "Enemy";
 }

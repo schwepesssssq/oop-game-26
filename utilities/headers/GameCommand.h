@@ -11,7 +11,8 @@ enum class CommandType {
   kProcessUpgrade,
   kSave,
   kLoad,
-  kExit
+  kExit,
+  kSwitchVisualMode
 };
 
 struct GameCommand {
