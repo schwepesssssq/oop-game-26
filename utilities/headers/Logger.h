@@ -30,4 +30,4 @@ class Logger : public ILogger {
 
 #include "Logger.tpp"
 
-#endif  // LOGGER_H
+#endif

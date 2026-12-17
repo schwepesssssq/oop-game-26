@@ -4,6 +4,8 @@
 #include "Status.h"
 
 class BurningStatus : public Status {
+  friend class Serializer;
+  friend class Deserializer;
   int turns_left_;
   int damage_per_turn_;
 
@@ -15,6 +17,7 @@ class BurningStatus : public Status {
   void OnTurnEnd(Robot& target) override;
   bool IsExpired() const override { return turns_left_ <= 0; }
   std::string GetName() const override { return "Burning"; }
+  void Accept(IObjectVisitor& visitor) const override;
   void Serialize(std::ostream& out) const override;
   void AddDuration(int turns) { turns_left_ += turns; }
   void Stack() override;

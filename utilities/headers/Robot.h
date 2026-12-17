@@ -21,6 +21,8 @@ class Map;
 class ILogger;
 
 class Robot {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   Robot(int max_health, int max_energy, int attack, int speed, Team team, int x,
         int y);
@@ -98,8 +100,6 @@ class Robot {
   Inventory inventory_;
   int pending_upgrades_ = 0;
   const ILogger* logger_ = nullptr;
-
-  void Log(LogLevel level, const std::string& message) const;
 
   std::string GetRobotName() const;
 };

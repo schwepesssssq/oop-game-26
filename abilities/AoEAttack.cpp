@@ -1,3 +1,8 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "AoEAttack.h"
 
 #include <cstdlib>
@@ -30,11 +35,7 @@ bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget&) {
       user.GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
   if (logging) {
-    logger->Log(
-        LogLevel::kGameInfo,
-        user_name + " used AoE Attack at (" + std::to_string(user.GetPosX()) +
-            ", " + std::to_string(user.GetPosY()) + "), radius: " +
-            std::to_string(radius_) + ", damage: " + std::to_string(damage_));
+    EventDispatcher::Publish(logger, GameEvent::AoEAttackUsedAoeAttackAtRadius46 , user_name, user.GetPosX(), user.GetPosY(), radius_, damage_);
   }
 
   int affected_robots = 0;
@@ -57,13 +58,7 @@ bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget&) {
         const std::string target_name =
             robot->GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
-        logger->Log(LogLevel::kGameInfo,
-                    "AoE Attack hit " + target_name + " at (" +
-                        std::to_string(robot->GetPosX()) + ", " +
-                        std::to_string(robot->GetPosY()) +
-                        "), actual damage: " + std::to_string(actual_damage) +
-                        ", health: " + std::to_string(old_health) + " -> " +
-                        std::to_string(robot->GetHealth()));
+        EventDispatcher::Publish(logger, GameEvent::AoEAttackAoeAttackHitAtActual45 , target_name, robot->GetPosX(), robot->GetPosY(), actual_damage, old_health, robot->GetHealth());
       }
     }
   }
@@ -73,13 +68,9 @@ bool AoEAttack::UseAbility(Robot& user, Map& map, const AbilityTarget&) {
   user.AddStatus(std::make_unique<OverloadStatus>());
 
   if (logging) {
-    logger->Log(LogLevel::kGameInfo,
-                "AoE Attack completed: affected robots = " +
-                    std::to_string(affected_robots) +
-                    ", total damage = " + std::to_string(total_damage) +
-                    ", energy spent = " + std::to_string(energy_cost_));
+    EventDispatcher::Publish(logger, GameEvent::AoEAttackAoeAttackCompletedAffectedRobots44 , affected_robots, total_damage, energy_cost_);
 
-    logger->Log(LogLevel::kGameInfo, user_name + " received Overload status");
+    EventDispatcher::Publish(logger, GameEvent::AoEAttackReceivedOverloadStatus43 , user_name);
   }
 
   return true;
@@ -90,6 +81,7 @@ bool AoEAttack::UpgradeAbility() {
   return true;
 }
 
-void AoEAttack::Serialize(std::ostream& out) const {
-  out << GetId() << ' ' << radius_ << ' ' << damage_ << '\n';
-}
+
+void AoEAttack::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void AoEAttack::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

@@ -61,4 +61,4 @@ std::string Logger<Writer>::GetLevelName(LogLevel level) const {
   }
 }
 
-#endif  // LOGGER_TPP
+#endif

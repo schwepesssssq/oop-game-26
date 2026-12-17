@@ -90,8 +90,7 @@ bool InputConfig::Load(const std::string& filename) {
     return false;
   }
 
-  // Compatibility with older controls.cfg files.
-  if (loaded_bindings.count("switch_visual_mode") == 0) {
+    if (loaded_bindings.count("switch_visual_mode") == 0) {
     char default_key = bindings_.at("switch_visual_mode");
 
     if (used_keys.count(default_key) != 0) {

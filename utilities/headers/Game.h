@@ -23,6 +23,8 @@ class ILogger;
 enum class GameState { kInProgress, kPlayerWon, kPlayerLost };
 
 class Game {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   Game(int map_width, int map_height,
        Difficulty difficulty = Difficulty::kNormal);
@@ -30,8 +32,8 @@ class Game {
 
   bool ReplacePlayer(std::unique_ptr<Robot>& player);
   bool AddPlayerRobot(int x, int y);
-  bool AddEnemyRobot(int x, int y);
-  bool AddFactory(int x, int y, int spawn_interval);
+  bool AddEnemyRobot(int x, int y, int ability_id = 2);
+  bool AddFactory(int x, int y, int spawn_interval, int ability_id = -1);
 
   bool PlayerMove(Direction direction);
   void SetModifiers(const GameModifiers& modifiers);
@@ -53,14 +55,13 @@ class Game {
   void ProcessStartTurn();
   void Serialize(std::ostream& out) const;
 
-  static std::unique_ptr<Game> Deserialize(std::istream& in, int version = 4);
+  static std::unique_ptr<Game> Deserialize(std::istream& in, int version = 5);
   bool TransferPlayerTo(Game& next_game);
   Difficulty GetDifficulty() const;
   bool IsAbilityUsedThisTurn() const;
   bool IsTurnStarted() const;
 
  private:
-  void Log(LogLevel level, const std::string& message) const;
   Game(Map&& map, Difficulty difficulty);
   void EndMove();
   void EnemyMove();

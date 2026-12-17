@@ -8,14 +8,13 @@
 
 class InputSystem {
  public:
-  bool LoadConfig(const std::string& filename);
+  explicit InputSystem(const InputConfig& config): config_(config) {}
   GameCommand ReadCommand();
-  char GetKey(const std::string& action) const;
 
  private:
   GameCommand ParseInput(const std::string& input);
 
-  InputConfig config_;
+  const InputConfig& config_;
 };
 
 #endif

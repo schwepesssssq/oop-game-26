@@ -6,6 +6,8 @@
 #include "Ability.h"
 
 class RangeAttack : public Ability {
+  friend class Serializer;
+  friend class Deserializer;
   int range_ = 3;
   int damage_ = 15;
   int energy_cost_ = 10;
@@ -18,6 +20,7 @@ class RangeAttack : public Ability {
 
   int GetId() const override { return 1; }
   std::string GetName() const override { return "RangeAttack"; }
+  void Accept(IObjectVisitor& visitor) const override;
   void Serialize(std::ostream& out) const override;
 };
 

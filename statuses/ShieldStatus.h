@@ -4,10 +4,13 @@
 #include "Status.h"
 
 class ShieldStatus : public Status {
+  friend class Serializer;
+  friend class Deserializer;
   int shield_amount_;
 
  public:
   explicit ShieldStatus(int amount) : shield_amount_(amount) {}
+  void Accept(IObjectVisitor& visitor) const override;
   void Serialize(std::ostream& out) const override;
   void OnTurnStart(Robot& target) override;
   void OnTurnEnd(Robot& target) override;

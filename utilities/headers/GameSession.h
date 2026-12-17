@@ -1,6 +1,9 @@
 #ifndef GAME_SESSION_H
 #define GAME_SESSION_H
+#include "EventDispatcher.h"
 
+#include "Serializer.h"
+#include "Deserializer.h"
 #include <istream>
 #include <limits>
 #include <memory>
@@ -22,6 +25,8 @@
 
 template <typename Generator, int LevelCount>
 class GameSession {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   static_assert(LevelCount >= 0, "Level count cannot be negative");
 
@@ -38,7 +43,7 @@ class GameSession {
   GameMode GetMode() const;
   std::string GetModeName() const;
   void Serialize(std::ostream& out) const;
-  void Deserialize(std::istream& in, int version = 4);
+  void Deserialize(std::istream& in, int version = 5);
   bool IsCompleted() const;
   bool IsLost() const;
   bool IsInfinite() const;
@@ -81,11 +86,10 @@ void GameSession<Generator, LevelCount>::StartNewGame() {
 
   if (logger_) {
     if (modifiers.GetCount() == 0) {
-      logger_->Log(LogLevel::kGameInfo, "Active modifiers: None");
+      EventDispatcher::Publish(logger_, GameEvent::GameSessionActiveModifiersNone42);
     } else {
       for (GameModifier modifier : modifiers.GetModifiers()) {
-        logger_->Log(LogLevel::kGameInfo,
-                     "Active modifier: " + modifiers.GetModifierName(modifier));
+        EventDispatcher::Publish(logger_, GameEvent::GameSessionActiveModifier41 , modifiers.GetModifierName(modifier));
       }
     }
   }
@@ -211,68 +215,9 @@ std::string GameSession<Generator, LevelCount>::GetModeName() const {
   throw std::logic_error("Unknown game mode");
 }
 
-template <typename Generator, int LevelCount>
-void GameSession<Generator, LevelCount>::Serialize(std::ostream& out) const {
-  if (!current_game_) {
-    throw std::logic_error("Game has not been started");
-  }
 
-  out << "SESSION\n";
 
-  out << GetModeName() << ' ' << current_level_ << ' ' << LevelCount << '\n';
 
-  current_game_->Serialize(out);
-
-  out << "END_SESSION\n";
-}
-
-template <typename Generator, int LevelCount>
-void GameSession<Generator, LevelCount>::Deserialize(std::istream& in,
-                                                     int version) {
-  std::string marker;
-
-  if (!(in >> marker) || marker != "SESSION") {
-    throw std::runtime_error("Expected SESSION");
-  }
-
-  std::string mode;
-  int current_level;
-  int level_count;
-
-  if (!(in >> mode >> current_level >> level_count)) {
-    throw std::runtime_error("Failed to read session data");
-  }
-
-  if (mode != GetModeName()) {
-    throw std::runtime_error("Game mode mismatch");
-  }
-
-  if (level_count != LevelCount) {
-    throw std::runtime_error("Level count mismatch");
-  }
-
-  if (current_level < 1) {
-    throw std::runtime_error("Invalid current level");
-  }
-
-  if constexpr (LevelCount > 0) {
-    if (current_level > LevelCount) {
-      throw std::runtime_error("Current level exceeds level count");
-    }
-  }
-
-  auto loaded_game = Game::Deserialize(in, version);
-
-  if (!(in >> marker) || marker != "END_SESSION") {
-    throw std::runtime_error("Expected END_SESSION");
-  }
-
-  loaded_game->SetLogger(logger_);
-
-  difficulty_ = loaded_game->GetDifficulty();
-  current_game_ = std::move(loaded_game);
-  current_level_ = current_level;
-}
 
 template <typename Generator, int LevelCount>
 Difficulty GameSession<Generator, LevelCount>::GetDifficulty() const {
@@ -297,5 +242,74 @@ template <typename Generator, int LevelCount>
 const ILogger* GameSession<Generator, LevelCount>::GetLogger() const {
   return logger_;
 }
+
+template <typename Generator, int LevelCount>
+void Serializer::SerializeSession(std::ostream& out, const GameSession<Generator, LevelCount>& obj) {
+  if (!obj.current_game_) {
+    throw std::logic_error("Game has not been started");
+  }
+
+  out << "SESSION\n";
+
+  out << obj.GetModeName() << ' ' << obj.current_level_ << ' ' << LevelCount << '\n';
+
+  Serialize(out, *obj.current_game_);
+
+  out << "END_SESSION\n";
+}
+
+template <typename Generator, int LevelCount>
+void GameSession<Generator, LevelCount>::Serialize(std::ostream& out) const { Serializer::SerializeSession(out, *this); }
+
+template <typename Generator, int LevelCount>
+void Deserializer::DeserializeSession(std::istream& in, GameSession<Generator, LevelCount>& obj, int version) {
+  std::string marker;
+
+  if (!(in >> marker) || marker != "SESSION") {
+    throw std::runtime_error("Expected SESSION");
+  }
+
+  std::string mode;
+  int current_level;
+  int level_count;
+
+  if (!(in >> mode >> current_level >> level_count)) {
+    throw std::runtime_error("Failed to read session data");
+  }
+
+  if (mode != obj.GetModeName()) {
+    throw std::runtime_error("Game mode mismatch");
+  }
+
+  if (level_count != LevelCount) {
+    throw std::runtime_error("Level count mismatch");
+  }
+
+  if (current_level < 1) {
+    throw std::runtime_error("Invalid current level");
+  }
+
+  if constexpr (LevelCount > 0) {
+    if (current_level > LevelCount) {
+      throw std::runtime_error("Current level exceeds level count");
+    }
+  }
+
+  auto loaded_game = DeserializeGame(in, version);
+
+  if (!(in >> marker) || marker != "END_SESSION") {
+    throw std::runtime_error("Expected END_SESSION");
+  }
+
+  loaded_game->SetLogger(obj.logger_);
+
+  obj.difficulty_ = loaded_game->GetDifficulty();
+  obj.current_game_ = std::move(loaded_game);
+  obj.current_level_ = current_level;
+}
+
+template <typename Generator, int LevelCount>
+void GameSession<Generator, LevelCount>::Deserialize(std::istream& in,
+                                                     int version) { Deserializer::DeserializeSession(in, *this, version); }
 
 #endif

@@ -1,3 +1,8 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "RangeAttack.h"
 
 #include <cstdlib>
@@ -54,20 +59,9 @@ bool RangeAttack::UseAbility(Robot& user, Map& map,
             const std::string target_name =
                 robot->GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
-            logger->Log(
-                LogLevel::kGameInfo,
-                user_name + " used " + GetName() + " from (" +
-                    std::to_string(user.GetPosX()) + ", " +
-                    std::to_string(user.GetPosY()) + ") on " + target_name +
-                    " at (" + std::to_string(x) + ", " + std::to_string(y) +
-                    "), actual damage: " + std::to_string(actual_damage) +
-                    ", health: " + std::to_string(old_health) + " -> " +
-                    std::to_string(robot->GetHealth()) +
-                    ", energy spent: " + std::to_string(energy_cost_));
+            EventDispatcher::Publish(logger, GameEvent::RangeAttackUsedFromOnAtActual48 , user_name, GetName(), user.GetPosX(), user.GetPosY(), target_name, x, y, actual_damage, old_health, robot->GetHealth(), energy_cost_);
 
-            logger->Log(LogLevel::kGameInfo,
-                        target_name + " at (" + std::to_string(x) + ", " +
-                            std::to_string(y) + ") received Burning status");
+            EventDispatcher::Publish(logger, GameEvent::RangeAttackAtReceivedBurningStatus47 , target_name, x, y);
           }
 
           return true;
@@ -96,6 +90,7 @@ bool RangeAttack::UpgradeAbility() {
   return true;
 }
 
-void RangeAttack::Serialize(std::ostream& out) const {
-  out << GetId() << ' ' << range_ << ' ' << damage_ << '\n';
-}
+
+void RangeAttack::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void RangeAttack::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

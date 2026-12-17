@@ -7,8 +7,10 @@
 #include <string>
 #include <utility>
 
+#include "Deserializer.h"
 #include "Robot.h"
 #include "RobotFactory.h"
+#include "Serializer.h"
 
 Map::Map(int width, int height)
     : width_(std::clamp(width, kMinSize, kMaxSize)),
@@ -148,114 +150,6 @@ Map::Map(Map&& other) noexcept = default;
 
 Map& Map::operator=(Map&& other) noexcept = default;
 
-void Map::Serialize(std::ostream& out) const {
-  out << "MAP\n";
-
-  out << width_ << ' ' << height_ << '\n';
-
-  out << "CELLS\n";
-
-  for (int y = 0; y < height_; ++y) {
-    for (int x = 0; x < width_; ++x) {
-      grid_[y][x].Serialize(out);
-    }
-  }
-
-  out << "ROBOTS\n";
-  out << robots_.size() << '\n';
-
-  for (const auto& robot : robots_) {
-    robot->Serialize(out);
-  }
-
-  out << "FACTORIES\n";
-  out << factories_.size() << '\n';
-
-  for (const auto& factory : factories_) {
-    factory->Serialize(out);
-  }
-
-  out << "END_MAP\n";
-}
-
-Map Map::Deserialize(std::istream& in) {
-  std::string marker;
-
-  if (!(in >> marker) || marker != "MAP") {
-    throw std::runtime_error("Expected MAP");
-  }
-
-  int width, height;
-
-  if (!(in >> width >> height)) {
-    throw std::runtime_error("Failed to read map size");
-  }
-
-  if (width < kMinSize || width > kMaxSize || height < kMinSize ||
-      height > kMaxSize) {
-    throw std::runtime_error("Invalid map size");
-  }
-
-  Map map(width, height);
-
-  // Загрузка клеток
-
-  if (!(in >> marker) || marker != "CELLS") {
-    throw std::runtime_error("Expected CELLS");
-  }
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      map.grid_[y][x] = Cell::Deserialize(in);
-    }
-  }
-
-  // Загрузка роботов
-
-  if (!(in >> marker) || marker != "ROBOTS") {
-    throw std::runtime_error("Expected ROBOTS");
-  }
-
-  int robot_count;
-
-  if (!(in >> robot_count) || robot_count < 0) {
-    throw std::runtime_error("Invalid robot count");
-  }
-
-  for (int i = 0; i < robot_count; ++i) {
-    auto robot = Robot::Deserialize(in);
-
-    map.AddRobot(std::move(robot));
-  }
-
-  // Загрузка фабрик
-
-  if (!(in >> marker) || marker != "FACTORIES") {
-    throw std::runtime_error("Expected FACTORIES");
-  }
-
-  int factory_count;
-
-  if (!(in >> factory_count) || factory_count < 0 ||
-      factory_count > (width * height) / 4) {
-    throw std::runtime_error("Invalid factory count");
-  }
-
-  for (int i = 0; i < factory_count; ++i) {
-    auto factory = RobotFactory::Deserialize(in);
-
-    map.AddFactory(std::move(factory));
-  }
-
-  if (!(in >> marker) || marker != "END_MAP") {
-    throw std::runtime_error("Expected END_MAP");
-  }
-
-  map.ValidateLoadedMap();
-
-  return map;
-}
-
 void Map::ValidateLoadedMap() const {
   std::vector<std::vector<bool>> occupied(height_,
                                           std::vector<bool>(width_, false));
@@ -265,7 +159,6 @@ void Map::ValidateLoadedMap() const {
 
   int player_count = 0;
 
-  // Проверка роботов
   for (const auto& robot : robots_) {
     int x = robot->GetPosX();
     int y = robot->GetPosY();
@@ -295,7 +188,6 @@ void Map::ValidateLoadedMap() const {
     throw std::runtime_error("Invalid player count");
   }
 
-  // Проверка фабрик
   for (const auto& factory : factories_) {
     int x = factory->GetPosX();
     int y = factory->GetPosY();
@@ -322,7 +214,6 @@ void Map::ValidateLoadedMap() const {
     }
   }
 
-  // Проверка клеток без соответствующих фабрик
   for (int y = 0; y < height_; ++y) {
     for (int x = 0; x < width_; ++x) {
       if (grid_[y][x].GetCellType() == CellType::kFactory &&
@@ -370,4 +261,11 @@ bool Map::SwapRobot(Robot* robot, Map& other_map, Robot* other_robot) noexcept {
   }
 
   return false;
+}
+void Map::Serialize(std::ostream& out) const {
+  Serializer::Serialize(out, *this);
+}
+
+Map Map::Deserialize(std::istream& in) {
+  return Deserializer::DeserializeMap(in);
 }

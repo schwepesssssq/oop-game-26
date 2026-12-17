@@ -9,12 +9,12 @@
 #include "VisualMode.h"
 
 class Game;
-class InputSystem;
+class InputConfig;
 
 template <typename Style = StandardVisualStyle>
 class Visual {
  public:
-  void Render(const Game& game, const InputSystem& input_system,
+  void Render(const Game& game, const InputConfig& input_config,
               const std::string& message, int current_level,
               int level_count) const;
 
@@ -36,9 +36,9 @@ class Visual {
   void RenderPlayer(const Game& game) const;
   void RenderMap(const Game& game) const;
 
-  void RenderControls(const InputSystem& input_system) const;
+  void RenderControls(const InputConfig& input_config) const;
 
-  void RenderUpgrades(const Game& game, const InputSystem& input_system) const;
+  void RenderUpgrades(const Game& game, const InputConfig& input_config) const;
 
   void RenderEntity(VisualEntity entity) const;
 

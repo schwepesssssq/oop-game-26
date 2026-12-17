@@ -1,3 +1,8 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "Healing.h"
 
 #include "../statuses/ShieldStatus.h"
@@ -38,17 +43,10 @@ bool Healing::UseAbility(Robot& user, Map&, const AbilityTarget&) {
     const std::string user_name =
         user.GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
-    logger->Log(LogLevel::kGameInfo,
-                user_name + " used Healing: restored " +
-                    std::to_string(healed_actual) +
-                    " health, health: " + std::to_string(current_health) +
-                    " -> " + std::to_string(user.GetHealth()) +
-                    ", energy spent: " + std::to_string(energy_cost_));
+    EventDispatcher::Publish(logger, GameEvent::HealingUsedHealingRestoredHealthHealth50 , user_name, healed_actual, current_health, user.GetHealth(), energy_cost_);
 
     if (overflow > 0) {
-      logger->Log(LogLevel::kGameInfo,
-                  user_name + " received Shield status from excess healing: " +
-                      std::to_string(overflow));
+      EventDispatcher::Publish(logger, GameEvent::HealingReceivedShieldStatusFromExcess49 , user_name, overflow);
     }
   }
 
@@ -60,6 +58,7 @@ bool Healing::UpgradeAbility() {
   return true;
 }
 
-void Healing::Serialize(std::ostream& out) const {
-  out << GetId() << ' ' << healing_ << '\n';
-}
+
+void Healing::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void Healing::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

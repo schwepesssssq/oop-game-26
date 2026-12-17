@@ -15,6 +15,8 @@ enum class CellType {
 };
 
 class Cell {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   Cell(CellType type, int move_cost);
 

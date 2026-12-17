@@ -10,6 +10,8 @@
 #include "GameModifier.h"
 
 class GameModifiers {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   GameModifiers() = default;
 

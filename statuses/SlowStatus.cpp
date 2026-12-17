@@ -1,3 +1,6 @@
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "SlowStatus.h"
 
 #include "Robot.h"
@@ -10,8 +13,9 @@ void SlowStatus::OnTurnEnd(Robot&) {
   }
 }
 
-void SlowStatus::Serialize(std::ostream& out) const {
-  out << GetName() << ' ' << turns_left_ << '\n';
-}
+
 
 void SlowStatus::Stack() { AddSlow(); }
+void SlowStatus::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void SlowStatus::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

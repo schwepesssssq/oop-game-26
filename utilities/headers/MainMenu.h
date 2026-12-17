@@ -65,4 +65,4 @@ class MainMenu {
 
 #include "MainMenu.tpp"
 
-#endif  // MAIN_MENU_H
+#endif

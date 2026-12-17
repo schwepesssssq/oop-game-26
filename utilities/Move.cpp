@@ -1,3 +1,5 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
 #include "Move.h"
 
 #include <utility>
@@ -9,11 +11,7 @@
 
 void Move::SetLogger(const ILogger* logger) { logger_ = logger; }
 
-void Move::Log(LogLevel level, const std::string& message) const {
-  if (logger_) {
-    logger_->Log(level, message);
-  }
-}
+
 
 std::string Move::GetRobotName(const Robot& robot) const {
   return robot.GetTeam() == Team::kPlayer ? "Player" : "Enemy";
@@ -29,20 +27,19 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
   const std::string robot_name = GetRobotName(robot);
 
   if (robot.GetHealth() <= 0) {
-    Log(LogLevel::kGameError, robot_name + " cannot move: robot is dead");
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveRobotIsDead36 , robot_name);
 
     return MoveResult::kBlocked;
   }
 
   if (!robot.CanMove()) {
-    Log(LogLevel::kGameError,
-        robot_name + " cannot move: movement blocked by status");
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveMovementBlockedBy35 , robot_name);
 
     return MoveResult::kBlocked;
   }
 
   if (robot.GetEnergy() < kMoveEnergyCost) {
-    Log(LogLevel::kGameError, robot_name + " cannot move: insufficient energy");
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveInsufficientEnergy34 , robot_name);
 
     return MoveResult::kBlocked;
   }
@@ -71,14 +68,13 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
       break;
 
     default:
-      Log(LogLevel::kGameError, robot_name + " cannot move: invalid direction");
+      EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveInvalidDirection33 , robot_name);
 
       return MoveResult::kBlocked;
   }
 
   if (!map.IsValidPosition(robot_x, robot_y)) {
-    Log(LogLevel::kGameError, robot_name + " cannot move: out of map bounds " +
-                                  FormatPosition(robot_x, robot_y));
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveOutOfMap32 , robot_name, FormatPosition(robot_x, robot_y));
 
     return MoveResult::kBlocked;
   }
@@ -86,15 +82,13 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
   Cell* next_cell = map.GetCell(robot_x, robot_y);
 
   if (next_cell->GetCellType() == CellType::kWall) {
-    Log(LogLevel::kGameError, robot_name + " cannot move: wall at " +
-                                  FormatPosition(robot_x, robot_y));
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveWallAt31 , robot_name, FormatPosition(robot_x, robot_y));
 
     return MoveResult::kBlocked;
   }
 
   if (next_cell->GetCellType() == CellType::kFactory) {
-    Log(LogLevel::kGameError, robot_name + " cannot move: factory at " +
-                                  FormatPosition(robot_x, robot_y));
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveFactoryAt30 , robot_name, FormatPosition(robot_x, robot_y));
 
     return MoveResult::kBlocked;
   }
@@ -102,8 +96,7 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
   int cost = next_cell->GetMoveCost();
 
   if (robot.GetMovePoints() < cost) {
-    Log(LogLevel::kGameError,
-        robot_name + " cannot move: insufficient movement points");
+    EventDispatcher::Publish(logger_, GameEvent::MoveCannotMoveInsufficientMovementPoints29 , robot_name);
 
     return MoveResult::kBlocked;
   }
@@ -116,17 +109,12 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
     if (robot_x == another_robot->GetPosX() &&
         robot_y == another_robot->GetPosY()) {
       if (!robot.Interact(*another_robot)) {
-        Log(LogLevel::kGameError, robot_name +
-                                      " cannot interact with robot at " +
-                                      FormatPosition(robot_x, robot_y));
+        EventDispatcher::Publish(logger_, GameEvent::MoveCannotInteractWithRobotAt28 , robot_name, FormatPosition(robot_x, robot_y));
 
         return MoveResult::kBlocked;
       }
 
-      Log(LogLevel::kGameInfo,
-          robot_name + " at " + FormatPosition(old_x, old_y) +
-              " interacted with " + GetRobotName(*another_robot) + " at " +
-              FormatPosition(robot_x, robot_y));
+      EventDispatcher::Publish(logger_, GameEvent::MoveAtInteractedWithAt27 , robot_name, FormatPosition(old_x, old_y), GetRobotName(*another_robot), FormatPosition(robot_x, robot_y));
 
       if (another_robot->GetHealth() > 0) {
         robot.UseMovePoints(cost);
@@ -143,9 +131,7 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
   robot.ConsumeEnergy(kMoveEnergyCost);
   robot.SetPosition(robot_x, robot_y);
 
-  Log(LogLevel::kGameInfo, robot_name + " moved from " +
-                               FormatPosition(old_x, old_y) + " to " +
-                               FormatPosition(robot_x, robot_y));
+  EventDispatcher::Publish(logger_, GameEvent::MoveMovedFromTo26 , robot_name, FormatPosition(old_x, old_y), FormatPosition(robot_x, robot_y));
 
   if (next_cell->HasTraps()) {
     auto trap = next_cell->PopRandomTrapStatus();
@@ -153,8 +139,7 @@ MoveResult Move::TryToMove(Robot& robot, Direction direction, Map& map) const {
     if (trap) {
       robot.AddStatus(std::move(trap));
 
-      Log(LogLevel::kGameInfo, robot_name + " activated trap at " +
-                                   FormatPosition(robot_x, robot_y));
+      EventDispatcher::Publish(logger_, GameEvent::MoveActivatedTrapAt25 , robot_name, FormatPosition(robot_x, robot_y));
     }
   }
 

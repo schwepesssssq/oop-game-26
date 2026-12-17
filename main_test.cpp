@@ -3552,7 +3552,8 @@ TEST_CASE(TestVisualControlConfig) {
 }
 
 TEST_CASE(TestVisualSwitchCommand) {
-  InputSystem input_system;
+  InputConfig input_config;
+  InputSystem input_system(input_config);
 
   std::istringstream input(
       "v\n"
@@ -6290,7 +6291,39 @@ TEST_CASE(TestSplitGameLoggerIntegration) {
   std::filesystem::remove(error_filename);
 }
 
+TEST_CASE(TestFixedEnemyAbilities) {
+  FileLevelGenerator generator;
+  for (int level = 1; level <= 3; ++level) {
+    auto first = generator.Generate(level);
+    auto second = generator.Generate(level);
+    std::ostringstream a, b;
+    first->Serialize(a);
+    second->Serialize(b);
+    REQUIRE(a.str() == b.str());
+    for (auto* factory : first->GetMap().GetFactories()) {
+      REQUIRE(factory->GetAbilityId() == 2);
+    }
+  }
+  Game game(10, 10);
+  REQUIRE(game.AddPlayerRobot(0, 0));
+  REQUIRE(game.AddFactory(5, 5, 1, 3));
+  std::ostringstream saved;
+  game.Serialize(saved);
+  std::istringstream input(saved.str());
+  auto restored = Game::Deserialize(input);
+  auto* factory = restored->GetMap().GetFactories().front();
+  REQUIRE(factory->GetAbilityId() == 3);
+  REQUIRE(factory->UpdateAndTrySpawn(*restored));
+  for (auto* robot : restored->GetMap().GetRobots()) {
+    if (robot->GetTeam() == Team::kEnemy) {
+      REQUIRE(robot->GetInventory().GetAbility(0)->GetId() == 3);
+    }
+  }
+  REQUIRE(!game.AddEnemyRobot(1, 1, 99));
+}
+
 int main() {
+  TestFixedEnemyAbilities();
   std::cout << "RUNNING ALL CLASSES UNIT TESTS\n";
 
   // Basic class tests

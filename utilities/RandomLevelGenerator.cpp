@@ -153,7 +153,7 @@ void RandomLevelGenerator::GenerateEnemies(Game& game, int enemy_count) {
   for (int i = 0; i < enemy_count; ++i) {
     const auto& [x, y] = available_positions[i];
 
-    if (!game.AddEnemyRobot(x, y)) {
+    if (!game.AddEnemyRobot(x, y, std::uniform_int_distribution<int>(2, 3)(generator_))) {
       throw std::runtime_error("Failed to create enemy");
     }
   }

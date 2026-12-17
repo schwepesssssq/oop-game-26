@@ -1,3 +1,5 @@
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "GameModifiers.h"
 
 #include <algorithm>
@@ -72,40 +74,9 @@ std::string GameModifiers::GetModifierName(GameModifier modifier) const {
   throw std::invalid_argument("Invalid game modifier");
 }
 
-void GameModifiers::Serialize(std::ostream& out) const {
-  out << GetCount();
 
-  for (GameModifier modifier : modifiers_) {
-    out << ' ' << static_cast<int>(modifier);
-  }
 
-  out << '\n';
-}
 
-void GameModifiers::Deserialize(std::istream& in) {
-  int count;
+void GameModifiers::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
 
-  if (!(in >> count) || count < 0 || count > 4) {
-    throw std::runtime_error("Invalid modifier count");
-  }
-
-  GameModifiers temporary;
-
-  for (int i = 0; i < count; ++i) {
-    int modifier_id;
-
-    if (!(in >> modifier_id)) {
-      throw std::runtime_error("Failed to read modifier");
-    }
-
-    if (modifier_id < 0 || modifier_id > 3) {
-      throw std::runtime_error("Invalid modifier ID");
-    }
-
-    if (!temporary.AddModifier(static_cast<GameModifier>(modifier_id))) {
-      throw std::runtime_error("Duplicate game modifier");
-    }
-  }
-
-  modifiers_.swap(temporary.modifiers_);
-}
+void GameModifiers::Deserialize(std::istream& in) { Deserializer::DeserializeGameModifiers(in, *this); }

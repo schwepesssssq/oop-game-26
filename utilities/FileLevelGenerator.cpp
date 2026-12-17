@@ -71,6 +71,7 @@ std::vector<std::string> FileLevelGenerator::ReadLayout(
           break;
 
         case 'E':
+        case 'T':
           ++enemy_count;
           break;
 
@@ -182,7 +183,7 @@ void FileLevelGenerator::GenerateEntities(
           break;
 
         case 'E':
-          if (!game.AddEnemyRobot(x, y)) {
+          if (!game.AddEnemyRobot(x, y, 2)) {
             throw std::runtime_error("Failed to create enemy");
           }
           break;
@@ -197,7 +198,7 @@ void FileLevelGenerator::GenerateEntities(
             throw std::runtime_error("Invalid factory placement");
           }
 
-          if (!game.AddFactory(x, y, kSpawnInterval)) {
+          if (!game.AddFactory(x, y, kSpawnInterval, 2)) {
             throw std::runtime_error("Failed to create factory");
           }
           break;

@@ -1,3 +1,5 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
 #include "AbilityLog.h"
 
 #include "ILogger.h"
@@ -16,6 +18,5 @@ void AbilityLog::Error(const std::string& ability,
   std::string robot_name =
       user_.GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
-  logger->Log(LogLevel::kGameError,
-              robot_name + " cannot use " + ability + ": " + reason);
+  EventDispatcher::Publish(logger, GameEvent::AbilityLogCannotUse40 , robot_name, ability, reason);
 }

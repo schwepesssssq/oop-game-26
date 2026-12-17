@@ -460,4 +460,4 @@ std::optional<Difficulty> MainMenu<Style, LogWriter>::ReadDifficulty() const {
   }
 }
 
-#endif  // MAIN_MENU_TPP
+#endif

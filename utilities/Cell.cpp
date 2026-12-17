@@ -1,3 +1,5 @@
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "Cell.h"
 
 #include <algorithm>
@@ -61,76 +63,9 @@ std::unique_ptr<Status> Cell::PopRandomTrapStatus() {
   return status;
 }
 
-void Cell::Serialize(std::ostream& out) const {
-  out << "CELL\n";
 
-  out << static_cast<int>(type_) << ' ' << move_cost_ << ' '
-      << static_cast<int>(is_discovered_) << ' '
-      << static_cast<int>(is_visible_) << '\n';
 
-  out << trap_statuses_.size() << '\n';
 
-  for (const auto& status : trap_statuses_) {
-    status->Serialize(out);
-  }
+void Cell::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
 
-  out << "END_CELL\n";
-}
-
-Cell Cell::Deserialize(std::istream& in) {
-  std::string marker;
-
-  if (!(in >> marker) || marker != "CELL") {
-    throw std::runtime_error("Expected CELL");
-  }
-
-  int type_id;
-  int move_cost;
-  int discovered;
-  int visible;
-
-  if (!(in >> type_id >> move_cost >> discovered >> visible)) {
-    throw std::runtime_error("Failed to read cell data");
-  }
-
-  if (type_id < 0 || type_id > 2) {
-    throw std::runtime_error("Invalid cell type");
-  }
-
-  if (move_cost <= 0) {
-    throw std::runtime_error("Invalid cell move cost");
-  }
-
-  if ((discovered != 0 && discovered != 1) || (visible != 0 && visible != 1)) {
-    throw std::runtime_error("Invalid cell visibility");
-  }
-
-  if (visible == 1 && discovered == 0) {
-    throw std::runtime_error("Invalid cell discovery state");
-  }
-
-  Cell cell(static_cast<CellType>(type_id), move_cost);
-
-  cell.is_discovered_ = discovered == 1;
-  cell.is_visible_ = visible == 1;
-
-  int trap_count;
-
-  if (!(in >> trap_count) || trap_count < 0) {
-    throw std::runtime_error("Invalid trap count");
-  }
-
-  StatusFactory factory;
-
-  for (int i = 0; i < trap_count; ++i) {
-    auto status = factory.Deserialize(in);
-
-    cell.AddTrapStatus(std::move(status));
-  }
-
-  if (!(in >> marker) || marker != "END_CELL") {
-    throw std::runtime_error("Expected END_CELL");
-  }
-
-  return cell;
-}
+Cell Cell::Deserialize(std::istream& in) { return Deserializer::DeserializeCell(in); }

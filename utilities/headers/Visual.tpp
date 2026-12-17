@@ -5,12 +5,12 @@
 #include "../../abilities/Ability.h"
 #include "Cell.h"
 #include "Game.h"
-#include "InputSystem.h"
+#include "InputConfig.h"
 #include "Map.h"
 #include "Robot.h"
 
 template <typename Style>
-void Visual<Style>::Render(const Game& game, const InputSystem& input_system,
+void Visual<Style>::Render(const Game& game, const InputConfig& input_config,
                            const std::string& message, int current_level,
                            int level_count) const {
   std::system("clear");
@@ -22,8 +22,8 @@ void Visual<Style>::Render(const Game& game, const InputSystem& input_system,
 
   RenderPlayer(game);
   RenderMap(game);
-  RenderControls(input_system);
-  RenderUpgrades(game, input_system);
+  RenderControls(input_config);
+  RenderUpgrades(game, input_config);
 
   if (!message.empty()) {
     std::cout << '\n' << message << '\n';
@@ -147,33 +147,33 @@ void Visual<Style>::RenderMap(const Game& game) const {
 }
 
 template <typename Style>
-void Visual<Style>::RenderControls(const InputSystem& input_system) const {
+void Visual<Style>::RenderControls(const InputConfig& input_config) const {
   std::cout << "\nControls:\n";
 
-  std::cout << "Movement: " << input_system.GetKey("move_up") << '/'
-            << input_system.GetKey("move_down") << '/'
-            << input_system.GetKey("move_left") << '/'
-            << input_system.GetKey("move_right") << '\n';
+  std::cout << "Movement: " << input_config.GetKey("move_up") << '/'
+            << input_config.GetKey("move_down") << '/'
+            << input_config.GetKey("move_left") << '/'
+            << input_config.GetKey("move_right") << '\n';
 
   std::cout << "Abilities: ";
 
   for (int i = 1; i <= 4; ++i) {
-    std::cout << input_system.GetKey("ability_" + std::to_string(i)) << ' ';
+    std::cout << input_config.GetKey("ability_" + std::to_string(i)) << ' ';
   }
 
   std::cout << '\n';
 
   std::cout << "Switch visual mode: "
-            << input_system.GetKey("switch_visual_mode") << '\n';
+            << input_config.GetKey("switch_visual_mode") << '\n';
 
-  std::cout << "Save: " << input_system.GetKey("save")
-            << " | Load: " << input_system.GetKey("load")
-            << " | Menu: " << input_system.GetKey("exit") << '\n';
+  std::cout << "Save: " << input_config.GetKey("save")
+            << " | Load: " << input_config.GetKey("load")
+            << " | Menu: " << input_config.GetKey("exit") << '\n';
 }
 
 template <typename Style>
 void Visual<Style>::RenderUpgrades(const Game& game,
-                                   const InputSystem& input_system) const {
+                                   const InputConfig& input_config) const {
   int pending_upgrades = game.GetPlayerPendingUpgrades();
 
   if (pending_upgrades <= 0) {
@@ -196,7 +196,7 @@ void Visual<Style>::RenderUpgrades(const Game& game,
   std::cout << "\nAvailable upgrades: " << pending_upgrades << '\n';
 
   if (can_learn) {
-    char learn_key = input_system.GetKey("learn_ability");
+    char learn_key = input_config.GetKey("learn_ability");
 
     std::cout << "Learn ability: " << learn_key << "0-" << learn_key << "3\n";
   } else {
@@ -204,7 +204,7 @@ void Visual<Style>::RenderUpgrades(const Game& game,
   }
 
   if (can_upgrade) {
-    char upgrade_key = input_system.GetKey("upgrade_ability");
+    char upgrade_key = input_config.GetKey("upgrade_ability");
 
     std::cout << "Upgrade ability: " << upgrade_key << "1-" << upgrade_key
               << inventory.GetInventorySize() << '\n';

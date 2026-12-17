@@ -6,11 +6,12 @@ Controller<Style>::Controller(Game& game, Visual<Style>& visual,
                               int current_level, int level_count,
                               const std::string& message)
     : game_(game),
+      input_system_(input_config_),
       visual_(visual),
       message_(message),
       current_level_(current_level),
       level_count_(level_count) {
-  if (!input_system_.LoadConfig("controls.cfg")) {
+  if (!input_config_.Load("controls.cfg")) {
     if (!message_.empty()) {
       message_ += '\n';
     }
@@ -24,7 +25,7 @@ Controller<Style>::Controller(Game& game, Visual<Style>& visual,
 template <typename Style>
 CommandType Controller<Style>::Run() {
   while (game_.GetState() == GameState::kInProgress) {
-    visual_.Render(game_, input_system_, message_, current_level_,
+    visual_.Render(game_, input_config_, message_, current_level_,
                    level_count_);
 
     message_.clear();
@@ -36,7 +37,7 @@ CommandType Controller<Style>::Run() {
     }
   }
 
-  visual_.Render(game_, input_system_, message_, current_level_, level_count_);
+  visual_.Render(game_, input_config_, message_, current_level_, level_count_);
 
   visual_.RenderGameResult(game_);
 

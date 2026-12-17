@@ -1,17 +1,25 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "RobotFactory.h"
 
 #include <stdexcept>
+#include <random>
 #include <string>
 #include <vector>
 
 #include "Game.h"
 #include "ILogger.h"
 
-RobotFactory::RobotFactory(int x, int y, int spawn_interval)
+RobotFactory::RobotFactory(int x, int y, int spawn_interval, int ability_id)
     : top_left_x_(x),
       top_left_y_(y),
       spawn_interval_((spawn_interval > 0) ? spawn_interval : 3),
-      move_count_(0) {}
+      move_count_(0), ability_id_(ability_id) {
+  if (ability_id != -1 && ability_id != 2 && ability_id != 3)
+    throw std::invalid_argument("Invalid factory ability");
+}
 
 bool RobotFactory::UpdateAndTrySpawn(Game& game) {
   ++move_count_;
@@ -45,8 +53,7 @@ bool RobotFactory::UpdateAndTrySpawn(Game& game) {
 
   if (free_cells.empty()) {
     if (logger) {
-      logger->Log(LogLevel::kGameError,
-                  factory_name + " cannot spawn: no free cells");
+      EventDispatcher::Publish(logger, GameEvent::RobotFactoryCannotSpawnNoFreeCells39 , factory_name);
     }
 
     return false;
@@ -54,18 +61,21 @@ bool RobotFactory::UpdateAndTrySpawn(Game& game) {
 
   auto [spawn_x, spawn_y] = free_cells.front();
 
-  bool success = game.AddEnemyRobot(spawn_x, spawn_y);
+  int ability_id = ability_id_;
+  if (ability_id == -1) {
+    static thread_local std::mt19937 generator(std::random_device{}());
+    ability_id = std::uniform_int_distribution<int>(2, 3)(generator);
+  }
+  bool success = game.AddEnemyRobot(spawn_x, spawn_y, ability_id);
 
   if (logger) {
     std::string position =
         "(" + std::to_string(spawn_x) + ", " + std::to_string(spawn_y) + ")";
 
     if (success) {
-      logger->Log(LogLevel::kGameInfo,
-                  factory_name + " spawned Enemy at " + position);
+      EventDispatcher::Publish(logger, GameEvent::RobotFactorySpawnedEnemyAt38 , factory_name, position);
     } else {
-      logger->Log(LogLevel::kGameError,
-                  factory_name + " failed to spawn Enemy at " + position);
+      EventDispatcher::Publish(logger, GameEvent::RobotFactoryFailedToSpawnEnemyAt37 , factory_name, position);
     }
   }
 
@@ -76,49 +86,8 @@ int RobotFactory::GetPosX() const { return top_left_x_; }
 int RobotFactory::GetPosY() const { return top_left_y_; }
 int RobotFactory::GetMoveCount() const { return move_count_; }
 int RobotFactory::GetSpawnInterval() const { return spawn_interval_; }
-void RobotFactory::Serialize(std::ostream& out) const {
-  out << "FACTORY\n";
 
-  out << top_left_x_ << ' ' << top_left_y_ << '\n';
 
-  out << spawn_interval_ << ' ' << move_count_ << '\n';
+void RobotFactory::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
 
-  out << "END_FACTORY\n";
-}
-std::unique_ptr<RobotFactory> RobotFactory::Deserialize(std::istream& in) {
-  std::string marker;
-
-  if (!(in >> marker) || marker != "FACTORY") {
-    throw std::runtime_error("Expected FACTORY");
-  }
-
-  int x, y;
-  int spawn_interval;
-  int move_count;
-
-  if (!(in >> x >> y >> spawn_interval >> move_count)) {
-    throw std::runtime_error("Failed to read factory data");
-  }
-
-  if (x < 0 || y < 0) {
-    throw std::runtime_error("Invalid factory position");
-  }
-
-  if (spawn_interval <= 0) {
-    throw std::runtime_error("Invalid factory spawn interval");
-  }
-
-  if (move_count < 0 || move_count >= spawn_interval) {
-    throw std::runtime_error("Invalid factory move count");
-  }
-
-  if (!(in >> marker) || marker != "END_FACTORY") {
-    throw std::runtime_error("Expected END_FACTORY");
-  }
-
-  auto factory = std::make_unique<RobotFactory>(x, y, spawn_interval);
-
-  factory->move_count_ = move_count;
-
-  return factory;
-}
+std::unique_ptr<RobotFactory> RobotFactory::Deserialize(std::istream& in) { return Deserializer::DeserializeRobotFactory(in); }

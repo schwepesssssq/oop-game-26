@@ -1,3 +1,5 @@
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "Inventory.h"
 
 #include <stdexcept>
@@ -34,31 +36,9 @@ const Ability* Inventory::GetAbility(int index) const {
 int Inventory::GetInventorySize() const { return inventory_.size(); }
 int Inventory::GetInventoryLimit() const { return max_size_; }
 
-void Inventory::Serialize(std::ostream& out) const {
-  out << inventory_.size() << '\n';
 
-  for (const auto& ability : inventory_) {
-    ability->Serialize(out);
-  }
-}
 
-void Inventory::Deserialize(std::istream& in) {
-  int count;
 
-  if (!(in >> count) || count < 0 || count > GetInventoryLimit()) {
-    throw std::runtime_error("Invalid inventory size");
-  }
+void Inventory::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
 
-  Inventory temporary;
-  AbilityFactory factory;
-
-  for (int i = 0; i < count; ++i) {
-    auto ability = factory.Deserialize(in);
-
-    if (!temporary.AddAbility(std::move(ability))) {
-      throw std::runtime_error("Invalid inventory ability");
-    }
-  }
-
-  inventory_.swap(temporary.inventory_);
-}
+void Inventory::Deserialize(std::istream& in) { Deserializer::DeserializeInventory(in, *this); }

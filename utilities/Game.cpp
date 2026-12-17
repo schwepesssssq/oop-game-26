@@ -1,3 +1,7 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "Game.h"
 
 #include <algorithm>
@@ -58,7 +62,8 @@ bool Game::AddPlayerRobot(int x, int y) {
   return true;
 }
 
-bool Game::AddEnemyRobot(int x, int y) {
+bool Game::AddEnemyRobot(int x, int y, int ability_id) {
+  if (ability_id != 2 && ability_id != 3) return false;
   if (!map_.IsCellWalkable(x, y)) {
     return false;
   }
@@ -71,16 +76,15 @@ bool Game::AddEnemyRobot(int x, int y) {
 
   enemy->SetLogger(logger_);
 
-  int random_spell = 2 + (std::rand() % 2);
-
-  enemy->AddAbility(random_spell);
+  if (!enemy->AddAbility(ability_id)) return false;
 
   map_.AddRobot(std::move(enemy));
 
   return true;
 }
 
-bool Game::AddFactory(int x, int y, int spawn_interval) {
+bool Game::AddFactory(int x, int y, int spawn_interval, int ability_id) {
+  if (ability_id != -1 && ability_id != 2 && ability_id != 3) return false;
   for (int dy = 0; dy < 2; ++dy) {
     for (int dx = 0; dx < 2; ++dx) {
       if (!map_.IsCellWalkable(x + dx, y + dy)) {
@@ -92,7 +96,7 @@ bool Game::AddFactory(int x, int y, int spawn_interval) {
   int modified_interval =
       difficulty_settings_.ModifyFactoryInterval(spawn_interval);
 
-  auto factory = std::make_unique<RobotFactory>(x, y, modified_interval);
+  auto factory = std::make_unique<RobotFactory>(x, y, modified_interval, ability_id);
 
   map_.AddFactory(std::move(factory));
 
@@ -255,9 +259,7 @@ void Game::CleanupDeadRobots() {
   }
 
   for (Robot* robot : dead_robots) {
-    Log(LogLevel::kGameInfo, "Enemy at (" + std::to_string(robot->GetPosX()) +
-                                 ", " + std::to_string(robot->GetPosY()) +
-                                 ") destroyed");
+    EventDispatcher::Publish(logger_, GameEvent::GameEnemyAtDestroyed9 , robot->GetPosX(), robot->GetPosY());
 
     map_.DeleteRobot(robot);
   }
@@ -281,17 +283,17 @@ bool Game::AddAbilityToPlayer(int ability_id) {
 
 bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
   if (state_ != GameState::kInProgress) {
-    Log(LogLevel::kGameError, "Player cannot use ability: game is finished");
+    EventDispatcher::Publish(logger_, GameEvent::GamePlayerCannotUseAbilityGame8);
     return false;
   }
 
   if (!player_) {
-    Log(LogLevel::kGameError, "Cannot use ability: player not found");
+    EventDispatcher::Publish(logger_, GameEvent::GameCannotUseAbilityPlayerNot7);
     return false;
   }
 
   if (player_->GetHealth() <= 0) {
-    Log(LogLevel::kGameError, "Player cannot use ability: robot is dead");
+    EventDispatcher::Publish(logger_, GameEvent::GamePlayerCannotUseAbilityRobot6);
     return false;
   }
 
@@ -299,9 +301,7 @@ bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
     ProcessStartTurn();
 
     if (player_->GetHealth() <= 0) {
-      Log(LogLevel::kGameError,
-          "Player cannot use ability: "
-          "robot died at the start of the turn");
+      EventDispatcher::Publish(logger_, GameEvent::GamePlayerCannotUseAbilityRobot5);
 
       CheckGameState();
       return false;
@@ -310,9 +310,7 @@ bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
 
   if (HasModifier(GameModifier::kSingleAbilityPerTurn) &&
       ability_used_this_turn_) {
-    Log(LogLevel::kGameError,
-        "Player cannot use ability: "
-        "only one ability per turn is allowed");
+    EventDispatcher::Publish(logger_, GameEvent::GamePlayerCannotUseAbilityOnly4);
 
     return false;
   }
@@ -335,14 +333,13 @@ bool Game::PlayerUseAbility(int slot_index, const AbilityTarget& target) {
 
 bool Game::PlayerProcessUpgrade(UpgradeChoice choice, int selection) {
   if (!player_) {
-    Log(LogLevel::kGameError, "Cannot process upgrade: player not found");
+    EventDispatcher::Publish(logger_, GameEvent::GameCannotProcessUpgradePlayerNot3);
     return false;
   }
 
   if (HasModifier(GameModifier::kDisableAbilityUpgrade) &&
       choice == UpgradeChoice::kUpgradeAbility) {
-    Log(LogLevel::kGameError,
-        "Player cannot upgrade ability: disabled by modifier");
+    EventDispatcher::Publish(logger_, GameEvent::GamePlayerCannotUpgradeAbilityDisabled2);
     return false;
   }
 
@@ -426,105 +423,9 @@ bool Game::ReplacePlayer(std::unique_ptr<Robot>& player) {
   return true;
 }
 
-void Game::Serialize(std::ostream& out) const {
-  out << "GAME\n";
 
-  out << static_cast<int>(state_) << ' ' << moves_count_ << ' '
-      << static_cast<int>(GetDifficulty()) << '\n';
 
-  out << "MODIFIERS\n";
 
-  modifiers_.Serialize(out);
-
-  out << (ability_used_this_turn_ ? 1 : 0) << ' ' << (turn_started_ ? 1 : 0)
-      << '\n';
-
-  out << "END_MODIFIERS\n";
-
-  map_.Serialize(out);
-
-  out << "END_GAME\n";
-}
-
-std::unique_ptr<Game> Game::Deserialize(std::istream& in, int version) {
-  if (version < 2 || version > 4) {
-    throw std::runtime_error("Unsupported game version");
-  }
-
-  std::string marker;
-
-  if (!(in >> marker) || marker != "GAME") {
-    throw std::runtime_error("Expected GAME");
-  }
-
-  int state_id;
-  int moves_count;
-  int difficulty_id;
-
-  if (!(in >> state_id >> moves_count >> difficulty_id)) {
-    throw std::runtime_error("Failed to read game data");
-  }
-
-  if (state_id < 0 || state_id > 2) {
-    throw std::runtime_error("Invalid game state");
-  }
-
-  if (moves_count < 1) {
-    throw std::runtime_error("Invalid move count");
-  }
-
-  if (difficulty_id < static_cast<int>(Difficulty::kEasy) ||
-      difficulty_id > static_cast<int>(Difficulty::kHard)) {
-    throw std::runtime_error("Invalid difficulty");
-  }
-
-  Difficulty difficulty = static_cast<Difficulty>(difficulty_id);
-
-  GameModifiers modifiers;
-
-  int ability_used = 0;
-  int turn_started = 0;
-
-  if (version >= 3) {
-    if (!(in >> marker) || marker != "MODIFIERS") {
-      throw std::runtime_error("Expected MODIFIERS");
-    }
-
-    modifiers.Deserialize(in);
-
-    if (!(in >> ability_used) || (ability_used != 0 && ability_used != 1)) {
-      throw std::runtime_error("Invalid ability usage flag");
-    }
-
-    if (version >= 4) {
-      if (!(in >> turn_started) || (turn_started != 0 && turn_started != 1)) {
-        throw std::runtime_error("Invalid turn started flag");
-      }
-    }
-
-    if (!(in >> marker) || marker != "END_MODIFIERS") {
-      throw std::runtime_error("Expected END_MODIFIERS");
-    }
-  }
-
-  Map map = Map::Deserialize(in);
-
-  if (!(in >> marker) || marker != "END_GAME") {
-    throw std::runtime_error("Expected END_GAME");
-  }
-
-  auto game = std::unique_ptr<Game>(new Game(std::move(map), difficulty));
-
-  game->state_ = static_cast<GameState>(state_id);
-  game->moves_count_ = moves_count;
-
-  game->SetModifiers(modifiers);
-
-  game->ability_used_this_turn_ = (ability_used == 1);
-  game->turn_started_ = (turn_started == 1);
-
-  return game;
-}
 
 bool Game::TransferPlayerTo(Game& next_game) {
   if (this == &next_game) {
@@ -607,9 +508,7 @@ void Game::ApplyRandomStatus() {
 
   player_->AddStatus(std::move(status));
 
-  Log(LogLevel::kGameInfo, "Turn " + std::to_string(moves_count_) +
-                               ": Player received random status " +
-                               status_name);
+  EventDispatcher::Publish(logger_, GameEvent::GameTurnPlayerReceivedRandomStatus1 , moves_count_, status_name);
 }
 
 bool Game::IsTurnStarted() const { return turn_started_; }
@@ -626,8 +525,7 @@ void Game::SetLogger(const ILogger* logger) {
 
 const ILogger* Game::GetLogger() const { return logger_; }
 
-void Game::Log(LogLevel level, const std::string& message) const {
-  if (logger_) {
-    logger_->Log(level, message);
-  }
-}
+
+void Game::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+std::unique_ptr<Game> Game::Deserialize(std::istream& in, int version) { return Deserializer::DeserializeGame(in, version); }

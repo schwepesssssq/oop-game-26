@@ -1,3 +1,6 @@
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "BurningStatus.h"
 
 #include "Robot.h"
@@ -14,8 +17,9 @@ void BurningStatus::OnTurnEnd(Robot&) {
   }
 }
 
-void BurningStatus::Serialize(std::ostream& out) const {
-  out << GetName() << ' ' << turns_left_ << ' ' << damage_per_turn_ << '\n';
-}
+
 
 void BurningStatus::Stack() { AddDuration(2); }
+void BurningStatus::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void BurningStatus::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

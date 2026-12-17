@@ -22,6 +22,7 @@ class Controller {
   CommandType ProcessInput();
 
   Game& game_;
+  InputConfig input_config_;
   InputSystem input_system_;
 
   Visual<Style>& visual_;

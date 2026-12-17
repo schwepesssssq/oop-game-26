@@ -8,8 +8,11 @@
 class Game;
 
 class RobotFactory {
+  friend class Serializer;
+  friend class Deserializer;
  public:
-  RobotFactory(int x, int y, int spawn_interval);
+  RobotFactory(int x, int y, int spawn_interval, int ability_id = -1);
+  int GetAbilityId() const { return ability_id_; }
 
   bool UpdateAndTrySpawn(Game& game);
 
@@ -27,6 +30,7 @@ class RobotFactory {
   const int top_left_y_;
   int spawn_interval_;
   int move_count_;
+  int ability_id_;
 };
 
 #endif

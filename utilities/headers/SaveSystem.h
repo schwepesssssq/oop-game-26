@@ -23,7 +23,7 @@ class SaveSystem {
   GameMode ReadMode(const std::string& filename) const;
 
  private:
-  static constexpr int kSaveVersion = 4;
+  static constexpr int kSaveVersion = 5;
   static constexpr int kMinSupportedVersion = 2;
 
   void WriteHeader(std::ostream& out) const;
@@ -39,7 +39,7 @@ void SaveSystem::Save(const GameSession<Generator, LevelCount>& session,
   std::ostringstream data;
 
   WriteHeader(data);
-  session.Serialize(data);
+  Serializer::SerializeSession(data, session);
 
   if (!data) {
     throw std::runtime_error("Failed to serialize game");
@@ -62,7 +62,7 @@ void SaveSystem::Load(GameSession<Generator, LevelCount>& session,
   GameSession<Generator, LevelCount> temporary;
   temporary.SetLogger(session.GetLogger());
 
-  temporary.Deserialize(file, version);
+  Deserializer::DeserializeSession(file, temporary, version);
 
   file >> std::ws;
 

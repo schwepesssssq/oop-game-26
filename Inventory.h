@@ -10,6 +10,8 @@
 #include "abilities/Ability.h"
 
 class Inventory {
+  friend class Serializer;
+  friend class Deserializer;
  private:
   std::vector<std::unique_ptr<Ability>> inventory_;
   std::size_t max_size_ = 4;

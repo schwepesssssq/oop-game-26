@@ -1,3 +1,6 @@
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "ShieldStatus.h"
 
 void ShieldStatus::OnTurnStart(Robot&) {}
@@ -23,8 +26,9 @@ int ShieldStatus::ModifyDamage(int incoming_damage) {
   return remaining;
 }
 
-void ShieldStatus::Serialize(std::ostream& out) const {
-  out << GetName() << ' ' << shield_amount_ << '\n';
-}
+
 
 void ShieldStatus::Stack() { AddShield(10); }
+void ShieldStatus::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void ShieldStatus::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

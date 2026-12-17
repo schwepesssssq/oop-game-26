@@ -31,8 +31,6 @@ class Move {
  private:
   const ILogger* logger_ = nullptr;
 
-  void Log(LogLevel level, const std::string& message) const;
-
   std::string GetRobotName(const Robot& robot) const;
 
   std::string FormatPosition(int x, int y) const;

@@ -12,6 +12,8 @@
 class RobotFactory;
 
 class Map {
+  friend class Serializer;
+  friend class Deserializer;
  public:
   static constexpr int kMinSize = 5;
   static constexpr int kMaxSize = 50;

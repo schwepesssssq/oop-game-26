@@ -1,3 +1,8 @@
+#include "ILogger.h"
+#include "EventDispatcher.h"
+#include "IObjectVisitor.h"
+#include "Serializer.h"
+#include "Deserializer.h"
 #include "Teleportation.h"
 
 #include <cstdlib>
@@ -63,11 +68,7 @@ bool Teleportation::UseAbility(Robot& user, Map& map,
     const std::string user_name =
         user.GetTeam() == Team::kPlayer ? "Player" : "Enemy";
 
-    logger->Log(LogLevel::kGameInfo,
-                user_name + " used Teleportation from (" +
-                    std::to_string(old_x) + ", " + std::to_string(old_y) +
-                    ") to (" + std::to_string(x) + ", " + std::to_string(y) +
-                    "), energy spent: " + std::to_string(energy_points_));
+    EventDispatcher::Publish(logger, GameEvent::TeleportationUsedTeleportationFromToEnergy51 , user_name, old_x, old_y, x, y, energy_points_);
   }
 
   return true;
@@ -83,6 +84,7 @@ bool Teleportation::UpgradeAbility() {
   return true;
 }
 
-void Teleportation::Serialize(std::ostream& out) const {
-  out << GetId() << ' ' << radius_ << ' ' << energy_points_ << '\n';
-}
+
+void Teleportation::Serialize(std::ostream& out) const { Serializer::Serialize(out, *this); }
+
+void Teleportation::Accept(IObjectVisitor& visitor) const { visitor.Visit(*this); }

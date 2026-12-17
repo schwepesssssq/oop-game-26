@@ -6,6 +6,8 @@
 #include "Ability.h"
 
 class Healing : public Ability {
+  friend class Serializer;
+  friend class Deserializer;
   int healing_ = 25;
   int energy_cost_ = 15;
   int healing_increase_bonus_ = 10;
@@ -17,6 +19,7 @@ class Healing : public Ability {
 
   int GetId() const override { return 2; }
   std::string GetName() const override { return "Healing"; }
+  void Accept(IObjectVisitor& visitor) const override;
   void Serialize(std::ostream& out) const override;
 };
 

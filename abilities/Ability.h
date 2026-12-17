@@ -14,6 +14,8 @@ struct AbilityTarget {
 
 enum class Abilities { kAoEAttack, kRangeAttack, kHealing, kTeleportation };
 
+class IObjectVisitor;
+
 class Ability {
  public:
   virtual ~Ability() = default;
@@ -26,6 +28,7 @@ class Ability {
   virtual int GetId() const = 0;
   virtual std::string GetName() const = 0;
 
+  virtual void Accept(IObjectVisitor& visitor) const = 0;
   virtual void Serialize(std::ostream& out) const = 0;
 };
 

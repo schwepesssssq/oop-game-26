@@ -6,10 +6,13 @@
 
 class Robot;
 
+class IObjectVisitor;
+
 class Status {
  public:
   virtual ~Status() = default;
 
+  virtual void Accept(IObjectVisitor& visitor) const = 0;
   virtual void Serialize(std::ostream& out) const = 0;
 
   virtual void OnTurnStart(Robot& target) = 0;
